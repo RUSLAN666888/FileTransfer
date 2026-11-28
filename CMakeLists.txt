@@ -18,6 +18,8 @@ add_library(ft_core STATIC
     src/domain/identity_service.cpp
     src/domain/fsm/session_fsm.cpp
     src/domain/fsm/transfer_fsm.cpp
+
+    src/protocol/frame_codec.cpp
 )
 target_include_directories(ft_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(ft_core PUBLIC Qt6::Core)
@@ -62,6 +64,7 @@ gtest_discover_tests(test_domain)
 
 add_executable(test_protocol
     tests/protocol/test_message_type.cpp
+    tests/protocol/test_frame_codec.cpp
 )
 
 target_link_libraries(test_protocol PRIVATE ft_core GTest::gtest GTest::gtest_main)
