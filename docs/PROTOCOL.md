@@ -10,7 +10,7 @@ At most one active transfer per direction per session (maximum 2 concurrent). Th
 
 Every message (control or data) is carried in a single frame:
 
-   `[u8 version][u32 length][u8 type][u64 transfer_id][u8 nonce[24]][payload][tag]`
+   `[u8 version][u32 length][u8 type][u8 transfer_id[16]][u8 nonce[24]][payload][tag]`
 
 - version — protocol version (currently `1`). Frames with an unknown
   version are rejected with `ERROR{PROTOCOL_VIOLATION}` and the session
@@ -20,7 +20,7 @@ Every message (control or data) is carried in a single frame:
 - transfer_id — 0 for session-level messages, `UUIDv7` for transfer-level.
 - payload — depends on type.
 - tag — AEAD tag (Poly1305, 16 bytes), covers
-  `[version][length][type][transfer_id][payload]`.
+  `[version][length][type][transfer_id][nonce][payload]`.
 
 The version byte is not needed for v1 behaviour, but it is reserved now
 so that future optimizations can be negotiated without breaking older peers.

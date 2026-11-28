@@ -56,5 +56,13 @@ add_executable(test_domain
     tests/domain/test_identity_service.cpp
     tests/domain/test_session_fsm.cpp
 )
+
 target_link_libraries(test_domain PRIVATE ft_core GTest::gtest GTest::gtest_main)
 gtest_discover_tests(test_domain)
+
+add_executable(test_protocol
+    tests/protocol/test_message_type.cpp
+)
+
+target_link_libraries(test_protocol PRIVATE ft_core GTest::gtest GTest::gtest_main)
+gtest_discover_tests(test_protocol)

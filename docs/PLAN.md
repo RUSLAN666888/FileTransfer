@@ -39,20 +39,26 @@ High-level milestones. Each milestone is a working, testable result — not a ta
     (database-backed) and the first consumer. `SPECIFICATION.md` requires database
     logging, not plain-text files; a console logger has no place in a GUI application.
 
-
 ---
 
-## Milestone 2 — domain (pure FSMs)
+# Milestone 2 — domain (pure FSMs)
 
 **Goal:** all three state machines implemented as pure functions, fully covered by table-driven tests.
 
 - Peer identity: Ed25519 keypair generated on first launch, stored in keystore, derived PeerId (base32, 26 chars); reload yields the same PeerId.
+  - Done: `PeerId`, `IdentityService`. Bootstrap test passes.
 - Transfer identifiers (UUIDv7) and checkpoint offsets.
-- Session, transfer, and relay-client state machines as pure functions; every transition row from `protocol.md` (TransferFsm), `session.md` (SessionFsm), `relay.md` (RelayClientFsm) has a test.
+  - Done: `TransferId`, `Checkpoint`.
+- Session, transfer, and relay-client state machines as pure functions; every transition row has a test.
+  - Done: `SessionFsm` with table-driven tests.
+  - Done: `TransferFsm`. Tests deferred to Milestone 5 integration (FSMs logic is't final now).
+  - Deferred: `RelayClientFsm` to Milestone 6, when the relay server and `RelayClientManager` exist to define its events.
 - `PROTOCOL_VIOLATION` cases covered.
+  - Done: `SessionFsm`; `TransferFsm` (tests deferred); `RelayFsm` n/a.
 
-**Done:** every transition from the three specs has a test; identity bootstrap test passes (generate → store → reload → same PeerId).
+**Done:** identity bootstrap passes; `SessionFsm` fully tested; `TransferFsm` code ready, tests in M5; `RelayClientFsm` in M6.
 
+**Layout:** value types in `domain/value/` (`peer_id`, `transfer_id`, `checkpoint`, `session_close_reason`, `reason_code`, `user_message`); `identity_service` in `domain/`; `session_fsm`, `transfer_fsm` in `domain/fsm/`. Tests mirror `src/` under `tests/{infra,domain}/`.
 ---
 
 ## Milestone 2.5 — storage
