@@ -37,6 +37,19 @@ class SodiumCrypto final : public ICrypto
     /// @return `true` on success; `false` on any auth failure. Never throws.
     bool aeadDecrypt(std::uint8_t* plaintext, const std::uint8_t* ciphertext, std::size_t ciphertextLen, const std::uint8_t* tag, const std::uint8_t* aad, std::size_t aadLen,
                      const std::uint8_t* nonce, const std::uint8_t* key) override;
+
+    void x25519Keypair(std::uint8_t* pub, std::uint8_t* priv) override;
+    void x25519(std::uint8_t* out, const std::uint8_t* private_key, const std::uint8_t* public_key) override;
+
+    void hmacSha256(std::uint8_t* out, const std::uint8_t* key, std::size_t keyLen, const std::uint8_t* data, std::size_t dataLen) override;
+
+    void hkdfSha256(std::uint8_t* out, const std::uint8_t* salt, std::size_t saltLen, const std::uint8_t* ikm, std::size_t ikmLen, std::size_t num_outputs) override;
+
+    void chacha20poly1305Encrypt(std::uint8_t* ciphertext, std::uint8_t* tag, const std::uint8_t* plaintext, std::size_t plaintextLen, const std::uint8_t* aad, std::size_t aadLen,
+                                 const std::uint8_t* nonce, const std::uint8_t* key) override;
+
+    bool chacha20poly1305Decrypt(std::uint8_t* plaintext, const std::uint8_t* ciphertext, std::size_t ciphertextLen, const std::uint8_t* tag, const std::uint8_t* aad,
+                                 std::size_t aadLen, const std::uint8_t* nonce, const std::uint8_t* key) override;
 };
 
 } // namespace infra
