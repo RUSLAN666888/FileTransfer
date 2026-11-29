@@ -25,6 +25,19 @@ struct Keypair
     bool operator==(const Keypair&) const = default;
 };
 
+/// @brief X25519 static keypair for the Noise XX handshake.
+///
+/// Independent from the Ed25519 identity: a compromised Noise key must
+/// not compromise the identity, and vice versa. Both keys are 32 bytes
+/// (scalar / curve point).
+struct X25519Keypair
+{
+    std::array<std::uint8_t, ICrypto::kX25519Bytes> public_key{};
+    std::array<std::uint8_t, ICrypto::kX25519Bytes> private_key{};
+
+    bool operator==(const X25519Keypair&) const = default;
+};
+
 } // namespace infra
 
 #endif
