@@ -8,7 +8,8 @@ namespace protocol
 namespace
 {
 
-// Little-endian helpers. Wire format is explicitly LE (PROTOCOL.md).
+constexpr std::size_t kWireHeaderSize = 1 + 4; // version + length
+
 void write_u32_le(std::uint8_t* out, std::uint32_t v)
 {
     out[0] = static_cast<std::uint8_t>(v);
@@ -24,53 +25,26 @@ std::uint32_t read_u32_le(const std::uint8_t* in)
 
 } // namespace
 
-infra::Result<std::vector<std::uint8_t>> FrameCodec::encode(const Frame& frame)
+infra::Result<std::vector<std::uint8_t>> FrameCodec::encode_plain(const Frame& frame)
 {
-    // length = everything after the length field: type + transfer_id +
-    //          nonce + payload + tag.
-    const std::size_t length_after = 1 + kTransferIdSize + kNonceSize + frame.payload.size() + kTagSize;
-
     std::vector<std::uint8_t> out;
-    out.resize(kHeaderSize + frame.payload.size() + kTagSize);
+    out.reserve(1 + kTransferIdSize + frame.payload.size());
 
-    std::size_t i = 0;
-    out[i++] = kVersion;
-    write_u32_le(&out[i], static_cast<std::uint32_t>(length_after));
-    i += 4;
-    out[i++] = message_type_to_wire(frame.type);
-    std::memcpy(&out[i], frame.transfer_id.data(), kTransferIdSize);
-    i += kTransferIdSize;
-    std::memcpy(&out[i], frame.nonce.data(), kNonceSize);
-    i += kNonceSize;
-    std::memcpy(&out[i], frame.payload.data(), frame.payload.size());
-    i += frame.payload.size();
-    std::memcpy(&out[i], frame.tag.data(), kTagSize);
+    out.push_back(message_type_to_wire(frame.type));
+    out.insert(out.end(), frame.transfer_id.begin(), frame.transfer_id.end());
+    out.insert(out.end(), frame.payload.begin(), frame.payload.end());
 
     return out;
 }
 
-infra::Result<FrameCodec::Frame> FrameCodec::decode(const std::vector<std::uint8_t>& bytes)
+infra::Result<FrameCodec::Frame> FrameCodec::decode_plain(const std::vector<std::uint8_t>& plain)
 {
-    if (bytes.size() < kHeaderSize + kTagSize)
+    if (plain.size() < 1 + kTransferIdSize)
     {
-        return infra::Error{"frame too short"};
-    }
-    if (bytes[0] != kVersion)
-    {
-        return infra::Error{"unknown protocol version"};
+        return infra::Error{"plain frame too short"};
     }
 
-    const std::uint32_t length_after = read_u32_le(&bytes[1]);
-    if (bytes.size() != 1 + 4 + length_after)
-    {
-        return infra::Error{"frame length mismatch"};
-    }
-    if (length_after < 1 + kTransferIdSize + kNonceSize + kTagSize)
-    {
-        return infra::Error{"frame length too small"};
-    }
-
-    const auto type = message_type_from_wire(bytes[5]);
+    const auto type = message_type_from_wire(plain[0]);
     if (!type)
     {
         return infra::Error{"unknown message type"};
@@ -78,20 +52,50 @@ infra::Result<FrameCodec::Frame> FrameCodec::decode(const std::vector<std::uint8
 
     Frame frame{};
     frame.type = *type;
-
-    std::size_t i = 6;
-    std::memcpy(frame.transfer_id.data(), &bytes[i], kTransferIdSize);
-    i += kTransferIdSize;
-    std::memcpy(frame.nonce.data(), &bytes[i], kNonceSize);
-    i += kNonceSize;
-
-    const std::size_t payload_len = length_after - (1 + kTransferIdSize + kNonceSize + kTagSize);
-    frame.payload.assign(bytes.begin() + static_cast<std::ptrdiff_t>(i), bytes.begin() + static_cast<std::ptrdiff_t>(i + payload_len));
-    i += payload_len;
-
-    std::memcpy(frame.tag.data(), &bytes[i], kTagSize);
+    std::memcpy(frame.transfer_id.data(), &plain[1], kTransferIdSize);
+    frame.payload.assign(plain.begin() + static_cast<std::ptrdiff_t>(1 + kTransferIdSize), plain.end());
 
     return frame;
 }
 
+infra::Result<std::vector<std::uint8_t>> FrameCodec::encode_wire(const std::vector<std::uint8_t>& ciphertext)
+{
+    if (ciphertext.size() > kMaxNoiseMessageSize)
+    {
+        return infra::Error{"Noise message exceeds 65535 bytes"};
+    }
+
+    std::vector<std::uint8_t> out;
+    out.resize(kWireHeaderSize + ciphertext.size());
+
+    out[0] = kVersion;
+    write_u32_le(&out[1], static_cast<std::uint32_t>(ciphertext.size()));
+    std::memcpy(&out[kWireHeaderSize], ciphertext.data(), ciphertext.size());
+
+    return out;
+}
+
+infra::Result<std::vector<std::uint8_t>> FrameCodec::decode_wire(const std::vector<std::uint8_t>& bytes)
+{
+    if (bytes.size() < kWireHeaderSize)
+    {
+        return infra::Error{"wire frame too short"};
+    }
+    if (bytes[0] != kVersion)
+    {
+        return infra::Error{"unknown protocol version"};
+    }
+
+    const std::uint32_t length = read_u32_le(&bytes[1]);
+    if (bytes.size() != kWireHeaderSize + length)
+    {
+        return infra::Error{"wire frame length mismatch"};
+    }
+    if (length > kMaxNoiseMessageSize)
+    {
+        return infra::Error{"Noise message exceeds 65535 bytes"};
+    }
+
+    return std::vector<std::uint8_t>(bytes.begin() + static_cast<std::ptrdiff_t>(kWireHeaderSize), bytes.end());
+}
 } // namespace protocol
