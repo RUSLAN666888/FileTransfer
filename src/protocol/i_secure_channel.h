@@ -7,7 +7,6 @@
 
 #include "domain/value/peer_id.h"
 #include "infra/result.h"
-#include "protocol/frame_codec.h"
 
 namespace protocol
 {
@@ -56,16 +55,18 @@ class ISecureChannel
     virtual std::optional<domain::PeerId> remote_peer() const = 0;
 
     /**
-     * @brief Encrypts an application frame.
-     * @return Error if the handshake is not complete or encryption fails.
+     * @brief Encrypts raw application data.
+     * @return Encrypted data or an error if the handshake is not complete
+     *         or encryption fails.
      */
-    virtual infra::Result<std::vector<std::uint8_t>> seal(const FrameCodec::Frame& frame) = 0;
+    virtual infra::Result<std::vector<std::uint8_t>> seal(const std::vector<std::uint8_t>& plaintext) = 0;
 
     /**
-     * @brief Decrypts an application frame.
-     * @return Error if the handshake is not complete or decryption fails.
+     * @brief Decrypts raw application data.
+     * @return Decrypted data or an error if the handshake is not complete
+     *         or decryption fails.
      */
-    virtual infra::Result<FrameCodec::Frame> open(const std::vector<std::uint8_t>& wire) = 0;
+    virtual infra::Result<std::vector<std::uint8_t>> open(const std::vector<std::uint8_t>& ciphertext) = 0;
 };
 
 } // namespace protocol
