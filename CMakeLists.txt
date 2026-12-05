@@ -6,12 +6,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Core Widgets)
 find_package(GTest REQUIRED)
+find_package(SQLite3 REQUIRED)
 
 add_library(ft_core STATIC
     src/infra/crypto/sodium_random.cpp
     src/infra/crypto/sodium_crypto.cpp
     src/infra/file_system/file_system.cpp
     src/infra/keystore/file_keystore.cpp
+    src/infra/database/database.cpp
 
     src/domain/value/peer_id.cpp
     src/domain/value/transfer_id.cpp
@@ -23,7 +25,7 @@ add_library(ft_core STATIC
     src/protocol/noise_session.cpp
 )
 target_include_directories(ft_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(ft_core PUBLIC Qt6::Core)
+target_link_libraries(ft_core PUBLIC Qt6::Core SQLite::SQLite3)
 
 if(WIN32)
     find_package(unofficial-sodium CONFIG REQUIRED)
@@ -49,6 +51,7 @@ add_executable(test_infra
     tests/infra/test_result.cpp
     tests/infra/test_file_system.cpp
     tests/infra/test_file_keystore.cpp
+    tests/infra/test_database.cpp
 )
 target_link_libraries(test_infra PRIVATE ft_core GTest::gtest GTest::gtest_main)
 gtest_discover_tests(test_infra)
