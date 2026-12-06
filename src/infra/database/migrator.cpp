@@ -57,7 +57,7 @@ constexpr std::array migrations{Migration{1, "initial schema",
             );
 
             CREATE TABLE history (
-                history_id TEXT PRIMARY KEY NOT NULL,
+                history_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 transfer_id TEXT NOT NULL UNIQUE,
                 peer_id TEXT NOT NULL,
                 direction TEXT NOT NULL

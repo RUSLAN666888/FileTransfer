@@ -15,6 +15,11 @@ add_library(ft_core STATIC
     src/infra/keystore/file_keystore.cpp
     src/infra/database/database.cpp
     src/infra/database/migrator.cpp
+    src/infra/database/repositories/sqlite_peer_repository.cpp
+    src/infra/database/repositories/sqlite_checkpoint_repository.cpp
+    src/infra/database/repositories/sqlite_blocklist_repository.cpp
+    src/infra/database/repositories/sqlite_history_repository.cpp
+    src/infra/database/repositories/sqlite_log_repository.cpp
 
     src/domain/value/peer_id.cpp
     src/domain/value/transfer_id.cpp
@@ -54,6 +59,7 @@ add_executable(test_infra
     tests/infra/test_file_keystore.cpp
     tests/infra/test_database.cpp
     tests/infra/test_migrator.cpp
+    tests/infra/test_repositories.cpp
 )
 target_link_libraries(test_infra PRIVATE ft_core GTest::gtest GTest::gtest_main)
 gtest_discover_tests(test_infra)
