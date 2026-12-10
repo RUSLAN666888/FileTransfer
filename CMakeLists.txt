@@ -36,14 +36,28 @@ target_include_directories(ft_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(ft_core PUBLIC Qt6::Core SQLite::SQLite3)
 
 if(WIN32)
+    # --- libsodium ---
     find_package(unofficial-sodium CONFIG REQUIRED)
-    target_link_libraries(ft_core PRIVATE unofficial-sodium::sodium)
-    target_include_directories(ft_core PRIVATE "${unofficial-sodium_DIR}/../../include")
+    target_link_libraries(ft_core PUBLIC unofficial-sodium::sodium)
+    target_include_directories(ft_core PUBLIC "${unofficial-sodium_DIR}/../../include")
+
+    # --- Asio ---
+    find_package(asio CONFIG REQUIRED)
+    target_link_libraries(ft_core PUBLIC asio::asio)
+    target_compile_definitions(ft_core PUBLIC WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
 else()
+    # --- libsodium ---
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(SODIUM REQUIRED libsodium)
-    target_link_libraries(ft_core PRIVATE ${SODIUM_LIBRARIES})
-    target_include_directories(ft_core PRIVATE ${SODIUM_INCLUDE_DIRS})
+    target_link_libraries(ft_core PUBLIC ${SODIUM_LIBRARIES})
+    target_include_directories(ft_core PUBLIC ${SODIUM_INCLUDE_DIRS})
+
+    # --- Asio ---
+    find_path(ASIO_INCLUDE_DIR asio.hpp REQUIRED)
+    find_package(Threads REQUIRED)
+    target_include_directories(ft_core PUBLIC ${ASIO_INCLUDE_DIR})
+    target_link_libraries(ft_core PUBLIC Threads::Threads)
+    target_compile_definitions(ft_core PUBLIC ASIO_STANDALONE ASIO_NO_DEPRECATED)
 endif()
 
 add_executable(ft src/main.cpp)
@@ -51,6 +65,12 @@ target_link_libraries(ft PRIVATE ft_core Qt6::Widgets)
 
 enable_testing()
 include(GoogleTest)
+
+add_executable(test_asio
+    tests/test_asio.cpp
+)
+target_link_libraries(test_asio PRIVATE ft_core GTest::gtest GTest::gtest_main)
+gtest_discover_tests(test_asio)
 
 add_executable(test_infra
     tests/infra/test_clock.cpp

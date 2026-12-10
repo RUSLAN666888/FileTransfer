@@ -26,14 +26,14 @@ jobs:
         sudo apt-get install -y \
           libsodium-dev \
           libsqlite3-dev \
-          libboost-all-dev \
+          libasio-dev \
           libgtest-dev
 
     # ---------- Windows: installation vcpkg ----------
     - name: Install dependencies (Windows)
       if: runner.os == 'Windows'
       run: |
-        vcpkg install libsodium sqlite3 boost-asio gtest --triplet x64-windows
+        vcpkg install libsodium sqlite3 asio gtest --triplet x64-windows
 
     # ---------- Qt6 (for both OS) ----------
     - name: Install Qt6
