@@ -31,6 +31,9 @@ add_library(ft_core STATIC
     src/protocol/noise_session.cpp
 
     src/transport/endpoint.cpp
+    src/transport/tcp/tcp_listener.cpp
+    src/transport/tcp/tcp_transport.cpp
+    src/transport/tcp/tcp_connector.cpp
 )
 target_include_directories(ft_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(ft_core PUBLIC Qt6::Core SQLite::SQLite3)
@@ -66,12 +69,6 @@ target_link_libraries(ft PRIVATE ft_core Qt6::Widgets)
 enable_testing()
 include(GoogleTest)
 
-add_executable(test_asio
-    tests/test_asio.cpp
-)
-target_link_libraries(test_asio PRIVATE ft_core GTest::gtest GTest::gtest_main)
-gtest_discover_tests(test_asio)
-
 add_executable(test_infra
     tests/infra/test_clock.cpp
     tests/infra/test_random.cpp
@@ -104,3 +101,10 @@ add_executable(test_protocol
 
 target_link_libraries(test_protocol PRIVATE ft_core GTest::gtest GTest::gtest_main)
 gtest_discover_tests(test_protocol)
+
+add_executable(test_transport
+    tests/transport/test_tcp.cpp
+)
+
+target_link_libraries(test_transport PRIVATE ft_core GTest::gtest GTest::gtest_main)
+gtest_discover_tests(test_transport)
