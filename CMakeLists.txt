@@ -29,6 +29,7 @@ add_library(ft_core STATIC
 
     src/protocol/frame_codec.cpp
     src/protocol/noise_session.cpp
+    src/protocol/discovery_packet.cpp
 
     src/transport/endpoint.cpp
     src/transport/tcp/tcp_listener.cpp
@@ -98,6 +99,7 @@ add_executable(test_protocol
     tests/protocol/test_message_type.cpp
     tests/protocol/test_frame_codec.cpp
     tests/protocol/test_noise.cpp
+    tests/protocol/test_discovery_packet.cpp
 )
 
 target_link_libraries(test_protocol PRIVATE ft_core GTest::gtest GTest::gtest_main)

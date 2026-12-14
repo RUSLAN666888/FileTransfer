@@ -43,6 +43,9 @@ class PeerId
     /// @brief Encode as base32 (26 chars, uppercase, no padding).
     std::string to_base32() const;
 
+    /// @brief Construct from the 16 raw bytes used by wire protocols.
+    static PeerId from_raw(const std::array<std::uint8_t, kRawBytes>& raw);
+
     const std::array<std::uint8_t, kRawBytes>& raw() const noexcept { return raw_; }
 
     bool operator==(const PeerId&) const = default;

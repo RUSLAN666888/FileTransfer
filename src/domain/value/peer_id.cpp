@@ -60,6 +60,13 @@ PeerId PeerId::from_sha256_truncated(const std::array<std::uint8_t, 32>& sha256)
     return id;
 }
 
+PeerId PeerId::from_raw(const std::array<std::uint8_t, kRawBytes>& raw)
+{
+    PeerId id;
+    id.raw_ = raw;
+    return id;
+}
+
 infra::Result<PeerId> PeerId::from_base32(std::string_view s)
 {
     if (s.size() != kBase32Chars)
