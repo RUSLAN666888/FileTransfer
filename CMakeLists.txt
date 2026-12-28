@@ -12,6 +12,8 @@ find_package(SQLite3 REQUIRED)
 # Dependencies
 # ============================================================
 
+find_package(OpenSSL REQUIRED)
+
 if(WIN32)
     find_package(unofficial-sodium CONFIG REQUIRED)
     find_package(asio CONFIG REQUIRED)
@@ -34,6 +36,10 @@ add_library(ft_common STATIC
     src_common/transport/tcp/tcp_listener.cpp
     src_common/transport/tcp/tcp_transport.cpp
     src_common/transport/tcp/tcp_connector.cpp
+    src_common/transport/tls/tls_transport.cpp
+    src_common/transport/tls/tls_listener.cpp
+    src_common/transport/tls/tls_context.cpp
+    src_common/transport/tls/tls_connector.cpp
 )
 
 target_include_directories(ft_common
@@ -45,6 +51,8 @@ if(WIN32)
     target_link_libraries(ft_common
         PUBLIC
             ${FT_ASIO_TARGET}
+            OpenSSL::SSL
+            OpenSSL::Crypto
     )
 
     target_compile_definitions(ft_common
@@ -61,6 +69,8 @@ else()
     target_link_libraries(ft_common
         PUBLIC
             Threads::Threads
+            OpenSSL::SSL
+            OpenSSL::Crypto
     )
 
     target_compile_definitions(ft_common
@@ -159,6 +169,7 @@ include(GoogleTest)
 
 add_executable(test_common
     tests_common/transport/test_tcp.cpp
+    tests_common/transport/test_tls.cpp
 )
 
 target_link_libraries(test_common
