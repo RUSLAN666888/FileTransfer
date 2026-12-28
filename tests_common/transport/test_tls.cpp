@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -68,12 +69,20 @@ transport::Endpoint make_loopback_endpoint(std::uint16_t port)
 
 TlsTransport::SpkiFingerprint calculate_certificate_fingerprint(const std::filesystem::path& certificate_path)
 {
-    FILE* file = std::fopen(certificate_path.string().c_str(), "rb");
+    std::ifstream file(certificate_path, std::ios::binary);
     if (!file)
         throw std::runtime_error("Cannot open certificate file");
 
-    X509* certificate = PEM_read_X509(file, nullptr, nullptr, nullptr);
-    std::fclose(file);
+    std::string pem_data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    if (file.bad() || pem_data.empty() || pem_data.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+        throw std::runtime_error("Cannot read certificate file");
+
+    BIO* bio = BIO_new_mem_buf(pem_data.data(), static_cast<int>(pem_data.size()));
+    if (!bio)
+        throw std::runtime_error("Cannot allocate memory BIO");
+
+    X509* certificate = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
+    BIO_free(bio);
 
     if (!certificate)
         throw std::runtime_error("Cannot read PEM certificate");

@@ -1,6 +1,7 @@
 #include "transport/tls/tls_context.h"
 
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 
@@ -178,42 +179,42 @@ infra::Result<void> TlsContext::generate_self_signed_certificate(const std::stri
     if (ec)
         return infra::Error{"Cannot create private-key directory: " + ec.message()};
 
-    FILE* key_out = nullptr;
-#ifdef _WIN32
-    key_out = _wfopen(key_path.c_str(), L"wb");
-#else
-    key_out = std::fopen(key_path.c_str(), "wb");
-#endif
-    if (!key_out)
-        return infra::Error{"Cannot create TLS private-key file"};
+    // --- НАЧАЛО ЗАМЕНЁННОГО БЛОКА ---
+    auto write_pem_to_file = [](const fs::path& path, auto&& writer_fn) -> bool
+    {
+        std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new(BIO_s_mem()), &BIO_free);
+        if (!bio || !writer_fn(bio.get()))
+            return false;
 
-#ifndef _WIN32
-    (void)chmod(key_path.c_str(), S_IRUSR | S_IWUSR);
-#endif
+        char* data = nullptr;
+        const long len = BIO_get_mem_data(bio.get(), &data);
+        if (len <= 0 || !data)
+            return false;
 
-    const bool key_written = PEM_write_PrivateKey(key_out, key.get(), nullptr, nullptr, 0, nullptr, nullptr) == 1;
-    const bool key_closed = std::fclose(key_out) == 0;
-    if (!key_written || !key_closed)
+        std::ofstream out(path, std::ios::binary);
+        if (!out)
+            return false;
+
+        out.write(data, len);
+        out.close();
+        return out.good();
+    };
+
+    const bool key_written = write_pem_to_file(key_path, [&](BIO* bio) { return PEM_write_bio_PrivateKey(bio, key.get(), nullptr, nullptr, 0, nullptr, nullptr) == 1; });
+
+    if (!key_written)
     {
         fs::remove(key_path, ec);
         return infra::Error{"Failed to write TLS private key"};
     }
 
-    FILE* cert_out = nullptr;
-#ifdef _WIN32
-    cert_out = _wfopen(cert_path.c_str(), L"wb");
-#else
-    cert_out = std::fopen(cert_path.c_str(), "wb");
+#ifndef _WIN32
+    fs::permissions(key_path, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ec);
 #endif
-    if (!cert_out)
-    {
-        fs::remove(key_path, ec);
-        return infra::Error{"Cannot create TLS certificate file"};
-    }
 
-    const bool cert_written = PEM_write_X509(cert_out, cert.get()) == 1;
-    const bool cert_closed = std::fclose(cert_out) == 0;
-    if (!cert_written || !cert_closed)
+    const bool cert_written = write_pem_to_file(cert_path, [&](BIO* bio) { return PEM_write_bio_X509(bio, cert.get()) == 1; });
+
+    if (!cert_written)
     {
         fs::remove(cert_path, ec);
         fs::remove(key_path, ec);
@@ -221,6 +222,7 @@ infra::Result<void> TlsContext::generate_self_signed_certificate(const std::stri
     }
 
     return {};
+    // --- КОНЕЦ ЗАМЕНЁННОГО БЛОКА ---
 }
 
 } // namespace transport
