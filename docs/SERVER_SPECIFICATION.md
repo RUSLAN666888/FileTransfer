@@ -1,0 +1,442 @@
+# Server Specification
+
+**Status:** Draft — revised
+**Target stack:** C++20, CMake, standalone Asio, OpenSSL (TLS 1.3), libsodium
+**Related documents:** `SPECIFICATION.md`, `PROTOCOL.md`, `ARCHITECTURE.md`, `NETWORK_PROBLEMS.md`, `SERVER_ARCHITECTURE.md`
+
+---
+
+## 1. Purpose and Scope
+
+FileTransfer Server is a separately deployable application in the
+FileTransfer repository. It provides rendezvous and relay services
+between FileTransfer peers.
+
+Server v1 provides:
+
+- TLS 1.3 connections and peer authentication.
+- Online presence and liveness detection.
+- Rendezvous by known `PeerId`.
+- Client-generated invitation links.
+- Explicit acceptance of incoming connection requests.
+- Bidirectional relay of opaque byte streams.
+
+The server does not store files, decrypt Noise sessions, or manage
+user accounts.
+
+### 1.1 Connection Model
+
+Clients prefer direct connections whenever possible:
+
+1. LAN discovery and direct TCP connection.
+2. Relay fallback when direct connection cannot be established.
+3. Relay connection through an invitation link when the target peer
+   is not already known locally.
+
+Relay is an alternative network path, including for peers on the
+same physical LAN when network isolation, VLANs, or firewall rules
+prevent direct communication.
+
+The server does not bypass network restrictions. It provides an
+alternative route through connections that clients can establish
+to the server.
+
+Both peers must be online and connected to the same server to open
+a relay pipe.
+
+### 1.2 Out of Scope
+
+Server v1 does not implement:
+
+- File storage or transfer history.
+- Global peer directory.
+- User accounts or social identity.
+- Persistent invitation storage or offline message queues.
+- STUN, ICE, UDP hole punching, or TURN.
+- Peer identity or trust authority.
+- End-to-end Noise session termination or decryption.
+- Runtime database or SQLite.
+
+The architecture must allow future direct Internet connectivity
+extensions without changing peer identity or the session-level
+byte-stream contract.
+
+---
+
+## 2. Peer Identity and Authentication
+
+The server uses the existing client identity model:
+
+- `PeerId` is the first 16 bytes of `SHA-256(Ed25519 public key)`.
+- Ed25519 public key: 32 bytes.
+- Private identity key remains on the client.
+
+After establishing TLS, the client sends:
+
+`REGISTER{peer_id, public_key, nonce, signature}`
+
+Fields:
+
+| Field | Size | Description |
+|---|---:|---|
+| `peer_id` | 16 bytes | Peer identifier |
+| `public_key` | 32 bytes | Ed25519 public key |
+| `nonce` | 32 bytes | Fresh random value |
+| `signature` | 64 bytes | Signature over `peer_id || nonce` |
+
+The server verifies:
+
+1. `peer_id` matches the truncated SHA-256 hash of `public_key`.
+2. The Ed25519 signature is valid.
+3. The nonce has not been accepted within the configured replay
+   window (5 minutes by default).
+
+On success, the server binds the `PeerId` to the TLS connection
+and responds with `REGISTER_OK`.
+
+A `PeerId` may have only one active registration. A duplicate
+registration MUST be rejected with:
+
+`ERROR{ALREADY_REGISTERED}`
+
+The server MUST NOT silently replace an existing connection.
+
+Registration state is temporary and is removed when the connection
+closes or is declared dead. It is not persisted across restarts.
+
+The server authenticates possession of a peer identity but does not
+decide whether peers should trust each other. Final peer
+authentication is performed by the existing Noise XX handshake.
+
+---
+
+## 3. TLS and Server Trust
+
+All client-server communication uses TLS 1.3 over TCP.
+
+OpenSSL is the TLS backend; standalone Asio provides asynchronous
+network I/O.
+
+For self-hosted deployments:
+
+- The server uses a self-signed certificate.
+- The certificate and private key are generated on first setup
+  and reused across restarts.
+- The client stores the SHA-256 fingerprint of the trusted server
+  public key (SPKI).
+
+On first connection to an unknown server, the client MUST request
+explicit user confirmation before trusting its fingerprint.
+
+On subsequent connections, the client MUST verify the stored
+fingerprint. A mismatch MUST abort the connection unless the user
+explicitly approves a trust change.
+
+Automatic public-CA certificate provisioning is not required for v1.
+
+TLS protects the client-server connection. End-to-end peer trust
+remains independent and is established through Noise.
+
+---
+
+## 4. Presence and Liveness
+
+Each online peer maintains one persistent TLS connection to the
+server.
+
+The server sends `RELAY_PING` every 15 seconds by default.
+The client responds with `RELAY_PONG`.
+
+If no valid response is received within 30 seconds by default,
+the server MUST:
+
+- Close the connection.
+- Remove the peer registration.
+- Release associated rendezvous requests and relay pipes.
+
+Intervals MUST be configurable and consistent with the client.
+
+TCP keepalive alone is not sufficient for peer liveness detection.
+
+---
+
+## 5. Invitation Links and Rendezvous
+
+### 5.1 Invitation Links
+
+Invitation links are generated by the client and shared out of band.
+
+The link contains:
+
+- Format version.
+- Server endpoint.
+- Inviting peer's `PeerId`.
+
+Proposed format:
+
+`filetransfer://invite?v=1&server=<server-endpoint>&peer_id=<base32-peer-id>`
+
+The link MUST NOT contain private keys, bearer credentials,
+or server-side session identifiers requiring persistent storage.
+
+The server does not generate, store, or resolve invitation links.
+
+An invitation link is an address, not an authorization token.
+It is reusable and may initiate multiple independent rendezvous
+attempts.
+
+### 5.2 Link Processing
+
+When a recipient opens a link, the client:
+
+1. Parses and validates the link.
+2. Obtains the server endpoint and target `PeerId`.
+3. Connects to the server and verifies its TLS identity.
+4. Authenticates itself using `REGISTER`.
+5. Sends a `RENDEZVOUS_REQUEST` to the target peer.
+
+The target peer must be online and explicitly accept the request.
+
+If the target is offline, the server returns:
+
+`ERROR{PEER_OFFLINE}`
+
+There is no durable offline request queue. The recipient may retry
+later using the same invitation link.
+
+### 5.3 Rendezvous
+
+A registered peer sends:
+
+`RENDEZVOUS_REQUEST{peer_id_B, session_nonce}`
+
+The server identifies the requester from the authenticated TLS
+connection. It MUST NOT trust a client-supplied source `PeerId`.
+
+The server looks up the target registration, checks request limits,
+creates bounded pending state, and forwards a notification:
+
+`RENDEZVOUS_MATCH{peer_id_A, session_nonce}`
+
+The target peer explicitly accepts or rejects the request.
+
+The server MUST NOT open a relay pipe before receiving a valid
+acceptance.
+
+Possible errors include:
+
+- `PEER_OFFLINE`
+- `PEER_BUSY`
+- `RATE_LIMITED`
+- `ALREADY_REGISTERED`
+
+Pending requests MUST expire and be removed after acceptance,
+rejection, cancellation, timeout, disconnect, or server shutdown.
+
+Exact accept, reject, and cancel message fields must be finalized
+in `PROTOCOL.md`.
+
+---
+
+## 6. Relay
+
+### 6.1 Connection and Framing
+
+Control messages and relay data use the same persistent TLS
+connection.
+
+The outer relay protocol MUST use length-delimited frames containing:
+
+- Protocol/frame version.
+- Frame type.
+- Payload length.
+- Payload.
+
+It MUST distinguish control messages from relay data frames.
+
+Exact field widths, byte order, maximum lengths, and error handling
+must be specified in `PROTOCOL.md`.
+
+The implementation MUST handle partial reads and writes, multiple
+frames in one read, and bounded frame sizes.
+
+### 6.2 Pipe Establishment
+
+After a valid rendezvous acceptance, the server:
+
+1. Allocates a unique pipe identifier.
+2. Associates the pipe with both authenticated registrations.
+3. Sends `PIPE_OPEN` to both peers.
+4. Enables data forwarding.
+
+The client uses `PIPE_OPEN` to create a relay-backed `ITransport`
+and passes it to `SessionManager`.
+
+The existing Noise XX handshake then runs over this transport.
+
+### 6.3 Data Forwarding
+
+Relay data is carried in frames conceptually represented as:
+
+`PIPE_DATA{pipe_id, payload}`
+
+The server MUST:
+
+- Verify that the sender belongs to the referenced pipe.
+- Forward payload bytes to the other endpoint unchanged.
+- Preserve byte order in both directions.
+- Reject frames for unknown, closed, or unrelated pipes.
+
+The server MUST NOT parse, decrypt, or modify relay payloads.
+
+Relay frame boundaries MUST NOT become visible as peer-session
+message boundaries. The client must observe a continuous reliable,
+ordered byte stream.
+
+A pipe closes when either endpoint disconnects or loses liveness.
+Pipe state and buffers are then released.
+
+The server does not persist relay pipes across restarts.
+
+---
+
+## 7. Runtime State and Resource Limits
+
+Server v1 does not require a database.
+
+The following state is kept in RAM:
+
+- Active TLS connections.
+- Active `PeerId` registrations.
+- Nonce replay-protection state.
+- Pending rendezvous requests.
+- Active relay pipes and forwarding buffers.
+
+Persistent files are limited to configuration and server credentials.
+
+The server MUST enforce configurable limits for:
+
+- Simultaneous TLS connections.
+- Unauthenticated connections.
+- Registration attempts.
+- Pending rendezvous requests.
+- Concurrent relay pipes.
+- Control and relay frame sizes.
+- Outbound queues and relay buffers.
+- TLS handshake, registration, and rendezvous timeouts.
+
+All queues and buffers MUST be bounded. When capacity is exhausted,
+the server MUST reject new work predictably without evicting
+unrelated active peers.
+
+Numeric defaults will be selected after benchmarks and load tests.
+
+---
+
+## 8. Security
+
+The server is semi-trusted.
+
+It can observe peer identifiers, public keys, IP addresses,
+connection metadata, rendezvous activity, traffic sizes, and timing.
+
+It MUST NOT be able to decrypt peer-to-peer Noise sessions or
+file contents.
+
+The server MUST:
+
+- Verify peer registration signatures and nonce freshness.
+- Apply rate limits and input-size limits.
+- Derive sender identity from the authenticated connection.
+- Verify relay pipe ownership.
+- Require explicit target acceptance.
+- Clean up state on disconnect and timeout.
+- Never log private keys or relay payload bytes.
+- Treat invitation links as public connection references,
+  not authentication credentials.
+
+A server operator can deny service, terminate connections, and
+observe traffic metadata. End-to-end Noise protects session contents.
+
+---
+
+## 9. Configuration and Deployment
+
+The server MUST be configurable without recompilation.
+
+Configuration includes:
+
+- Listen address and TCP port.
+- TLS certificate and private-key paths.
+- Connection and registration limits.
+- Replay window and heartbeat intervals.
+- Rendezvous timeouts and limits.
+- Relay frame and buffer limits.
+- Logging settings.
+- Optional health/metrics endpoint.
+- Graceful shutdown timeout.
+
+The server is a separate executable and deployable unit.
+
+Initial deployment targets:
+
+- Docker image.
+- Docker Compose example.
+- Linux executable.
+- Optional systemd unit.
+
+Deployment documentation must describe the required TCP port,
+firewall rules, certificate setup, configuration location,
+permissions, and upgrade procedure.
+
+---
+
+## 10. Testing and Observability
+
+Tests are located in `tests_server/` and should not require
+the public Internet.
+
+Required test coverage:
+
+- Peer ID binding and registration signature verification.
+- Nonce replay and duplicate registration.
+- Presence timeout and cleanup.
+- Rendezvous matching, acceptance, rejection, and expiration.
+- Offline and busy peer behavior.
+- Relay pipe lifecycle and authorization.
+- Frame parsing, partial reads, and multiple frames per read.
+- Byte-for-byte forwarding and ordering.
+- Backpressure and resource limits.
+- TLS certificate verification.
+- Graceful shutdown.
+
+The server SHOULD emit structured logs for connection lifecycle,
+registration results, liveness timeouts, rendezvous outcomes,
+relay pipe lifecycle, and resource-limit rejections.
+
+Metrics SHOULD include active connections, registered peers,
+pending rendezvous requests, active pipes, forwarded bytes,
+and rejected operations.
+
+Private keys and relay payloads MUST NOT appear in logs.
+
+---
+
+## 11. Future Extension: STUN and Direct Connectivity
+
+STUN, ICE, UDP hole punching, and direct Internet connectivity
+are excluded from v1.
+
+The current Internet path is:
+
+`Peer A → TLS → Relay Server → TLS → Peer B`
+
+The architecture SHOULD keep relay and future direct-connectivity
+services separate.
+
+A future extension may add STUN, candidate exchange, connectivity
+checks, and a reliable UDP transport adapter compatible with
+the existing `ITransport` byte-stream contract.
+
+STUN endpoint discovery alone MUST NOT be treated as proof that
+a direct connection is possible.
