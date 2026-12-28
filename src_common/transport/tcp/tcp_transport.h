@@ -8,7 +8,7 @@
 #include <span>
 #include <stop_token>
 
-#include "transport/tcp/i_transport.h"
+#include "transport/i_transport.h"
 
 namespace transport
 {
