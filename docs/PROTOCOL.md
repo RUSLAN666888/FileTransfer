@@ -8,22 +8,25 @@ At most one active transfer per direction per session (maximum 2 concurrent). Th
 
 ## Framing
 
-Every message (control or data) is carried in a single frame:
+Every message (control or data) is carried in a single outer frame:
 
-   `[u8 version][u32 length][u8 type][u8 transfer_id[16]][u8 nonce[24]][payload][tag]`
+   `[u8 version][u32 length][ciphertext]`
 
-- version — protocol version (currently `1`). Frames with an unknown
-  version are rejected with `ERROR{PROTOCOL_VIOLATION}` and the session
-  is closed.
-- length — total frame length after this field (little-endian).
-- type — message type.
-- transfer_id — 0 for session-level messages, `UUIDv7` for transfer-level.
-- payload — depends on type.
-- tag — AEAD tag (Poly1305, 16 bytes), covers
-  `[version][length][type][transfer_id][nonce][payload]`.
 
-The version byte is not needed for v1 behaviour, but it is reserved now
-so that future optimizations can be negotiated without breaking older peers.
+- **version** — protocol version (currently `1`). Frames with an unknown version are rejected with `ERROR{PROTOCOL_VIOLATION}` and the session is closed.
+- **length** — length of the `ciphertext` field in bytes (little-endian), i.e. total frame length minus `1 + 4` header bytes.
+- **ciphertext** — a Noise transport message: the AEAD ciphertext plus a 16-byte authentication tag. The nonce counter is maintained and is **never transmitted on the wire**.
+
+The inner plaintext carried inside the Noise transport message is:
+
+- **type** — message type (see the Message Types table).
+- **transfer_id** — 0 for session-level messages, `UUIDv7` for transfer-level.
+- **payload** — depends on type.
+
+The version byte is not needed for v1 behaviour, but it is reserved now so that future optimizations can be negotiated without breaking older peers.
+
+Noise transport messages are limited to 65535 bytes (ciphertext + tag), which constrains `payload` to at most 65502 bytes after subtracting `type` (1), `transfer_id` (16), and the 16-byte tag.
+
 
 ## Message Types
 
@@ -102,8 +105,7 @@ checkpoint is flushed to the database before the database is closed, so
 the next start resumes from the exact position. On a crash (power loss,
 process kill), the last persisted checkpoint is used; 
 
-**File integrity.** Each chunk is authenticated by the Noise AEAD; the
-receiver verifies the tag before writing. The FSM enforces sequential
+**File integrity.** Each chunk is authenticated by the Noise AEAD. The FSM enforces sequential
 chunk numbers: a `CHUNK` whose `chunk_number` is not the next expected
 one is `ERROR{PROTOCOL_VIOLATION}`.
 
@@ -241,43 +243,248 @@ Effects from a single transition are executed in the order returned:
 3. `NotifyActiveTransfers{close_reason}` — always last, so `TransferFsm`
    sees the final reason after the transport is already being torn down.
 
-# Relay State Machine
+# Relay Protocol
 
-## Scope
+## Frame format
 
-The Relay Client FSM prepares the transport for WAN mode: TLS to the relay, registration, rendezvous, `PIPE_OPEN`. It **precedes** the Session FSM: once `PIPE_OPEN` is received, control is handed to the Session FSM (`IDLE → HANDSHAKING`).
+    `[u8 version][u8 type][u32 length][payload]`
 
-The Relay Client FSM is **not** used in LAN mode. LAN mode uses only the Session FSM (TCP is ready immediately).
+- **version** — `1`. Unknown version → `ERROR{PROTOCOL_VIOLATION}`, close.
+- **type** — message type (see table).
+- **length** — payload length in bytes, **big-endian**.
+- **payload** — type-specific.
 
-## States
+---
+
+## Relay Message Types
+
+| Name | Type | Direction | Payload | Used by |
+|---|---:|---|---|---|
+| `REGISTER` | `0x01` | C→S | `peer_id(16) ‖ pubkey(32) ‖ nonce(32) ‖ signature(64)` = 144 B | `ConnectionFsm` |
+| `REGISTER_OK` | `0x02` | S→C | — | `ConnectionFsm` |
+| `ERROR` | `0x03` | S→C | `code(u16) ‖ msg_len(u16) ‖ msg(msg_len)` | all |
+| `RELAY_PING` | `0x04` | S→C | — | `PresenceFsm` |
+| `RELAY_PONG` | `0x05` | C→S | — | `PresenceFsm` |
+| `RENDEZVOUS_REQUEST` | `0x10` | C→S | `target_peer_id(16) ‖ session_nonce(32)` = 48 B | `RendezvousFsm` |
+| `RENDEZVOUS_MATCH` | `0x11` | S→C | `from_peer_id(16) ‖ session_nonce(32)` = 48 B | `RendezvousFsm` |
+| `RENDEZVOUS_ACCEPT` | `0x12` | C→S | `session_nonce(32)` = 32 B | `RendezvousFsm` |
+| `RENDEZVOUS_REJECT` | `0x13` | C→S | `session_nonce(32) ‖ reason(u16)` = 34 B | `RendezvousFsm` |
+| `RENDEZVOUS_CANCEL` | `0x14` | C→S | `session_nonce(32)` = 32 B | `RendezvousFsm` |
+| `PIPE_OPEN` | `0x15` | S→C | `pipe_id(u32)` = 4 B | `RelayPipeFsm` |
+| `PIPE_CLOSE` | `0x16` | S→C | `pipe_id(u32) ‖ reason(u16)` = 6 B | `RelayPipeFsm` |
+| `PIPE_DATA` | `0x20` | C→S, S→C | `pipe_id(u32) ‖ data` (len ≥ 4) | `RelayPipeFsm` |
+
+
+Error codes (`ERROR.code`, `RENDEZVOUS_REJECT.reason`, `PIPE_CLOSE.reason`):
+
+| Code | Name | Where |
+|---:|---|---|
+| `1` | `PEER_OFFLINE` | `ERROR` on `RENDEZVOUS_REQUEST`; `RENDEZVOUS_REJECT` |
+| `2` | `PEER_BUSY` | `ERROR` on `RENDEZVOUS_REQUEST` |
+| `3` | `RATE_LIMITED` | `ERROR` |
+| `4` | `ALREADY_REGISTERED` | `ERROR` on `REGISTER` |
+| `5` | `PROTOCOL_VIOLATION` | `ERROR` + close |
+| `6` | `OVERLOAD` | `ERROR` / `PIPE_CLOSE` |
+| `7` | `INTERNAL` | `ERROR` |
+| `8` | `USER_REJECTED` | `RENDEZVOUS_REJECT` |
+| `9` | `USER_CANCELLED` | `RENDEZVOUS_CANCEL` |
+| `10` | `PEER_DISCONNECTED` | `PIPE_CLOSE` |
+| `11` | `SERVER_SHUTDOWN` | `ERROR` / `PIPE_CLOSE` |
+
+`ERROR` is always the last frame on a connection being closed.
+
+---
+
+## Connection State Machine
+
+One `ConnectionFsm` per accepted TCP connection. Owns TLS lifecycle, `REGISTER` exchange, transition to `REGISTERED`. After `REGISTERED`, message dispatch is in `ConnectionManager`; FSM tracks lifecycle only.
+
+### States
 
 | State | Meaning |
 |---|---|
-| `DISCONNECTED` | No connection to the relay. |
-| `TLS_CONNECTING` | TLS to the relay is being established. |
-| `REGISTERING` | `REGISTER` sent, awaiting confirmation. |
-| `REGISTERED` | Registered, `RENDEZVOUS_REQUEST` may be sent. |
-| `IN_SESSION` | `PIPE_OPEN` received, session in progress (control is with the Session FSM). |
-| `CLOSING` | Closing (user, error, `RELAY_PING` timeout). |
-| `CLOSED` | Connection closed. |
+| `TLS_HANDSHAKING` | TLS handshake in progress. |
+| `TLS_READY` | TLS established; awaiting `REGISTER`. |
+| `REGISTERED` | Peer authenticated and bound. |
+| `CLOSING` | Close initiated. |
+| `CLOSED` | Resources released. |
 
-## Transitions
+Terminal: `CLOSED`.
+
+### Events
+
+`TlsHandshakeOk`, `TlsHandshakeFail`, `FrameReceived{type}`, `RegisterValid`, `RegisterInvalid{reason}`, `Disconnect`, `FatalError{reason}`, `Shutdown`, `CloseDone`.
+
+### Transitions
 
 | From | Event | To | Action |
 |---|---|---|---|
-| `DISCONNECTED` | user enables relay / app start | `TLS_CONNECTING` | start TLS handshake |
-| `TLS_CONNECTING` | TLS OK, fingerprint matches | `REGISTERING` | send `REGISTER` |
-| `TLS_CONNECTING` | TLS fail / fingerprint mismatch | `CLOSING` | notify user |
-| `REGISTERING` | recv `REGISTER_OK` | `REGISTERED` | start `RELAY_PING` timer |
-| `REGISTERING` | recv `ERROR{ALREADY_REGISTERED}` | `CLOSING` | notify user |
-| `REGISTERING` | timeout | `CLOSING` | notify user |
-| `REGISTERED` | user sends `RENDEZVOUS_REQUEST` | `REGISTERED` | send request |
-| `REGISTERED` | recv `PIPE_OPEN` | `IN_SESSION` | hand transport to Session FSM |
-| `REGISTERED` | recv `RELAY_PING` | `REGISTERED` | send `RELAY_PONG` |
-| `REGISTERED` | recv `ERROR{PEER_NOT_FOUND}` / `PEER_OFFLINE` / `PEER_BUSY` | `REGISTERED` | notify user, stay registered |
-| `REGISTERED` | `RELAY_PING` timeout | `CLOSING` | close TLS |
-| `IN_SESSION` | Session FSM → `CLOSED` | `REGISTERED` | return to registered state |
-| `IN_SESSION` | `RELAY_PING` timeout | `CLOSING` | close TLS, notify Session FSM |
-| `CLOSING` | TLS closed | `CLOSED` | — |
-| `CLOSED` | user reconnects | `TLS_CONNECTING` | — |
+| `TLS_HANDSHAKING` | `TlsHandshakeOk` | `TLS_READY` | cancel handshake timer, start register timer |
+| `TLS_HANDSHAKING` | `TlsHandshakeFail` | `CLOSING` | close transport |
+| `TLS_HANDSHAKING` | handshake timeout | `CLOSING` | close transport |
+| `TLS_READY` | `FrameReceived{REGISTER}` | `TLS_READY` | publish `RegisterVerifyRequest` |
+| `TLS_READY` | `RegisterValid` | `REGISTERED` | send `REGISTER_OK`, publish `PeerRegistered` |
+| `TLS_READY` | `RegisterInvalid{reason}` | `CLOSING` | send `ERROR{reason}`, close |
+| `TLS_READY` | `FrameReceived{other}` | `CLOSING` | send `ERROR{PROTOCOL_VIOLATION}`, close |
+| `TLS_READY` | register timeout | `CLOSING` | send `ERROR{PROTOCOL_VIOLATION}`, close |
+| `REGISTERED` | `FrameReceived{REGISTER}` | `CLOSING` | send `ERROR{ALREADY_REGISTERED}`, close |
+| `REGISTERED` | `FrameReceived{other}` | `REGISTERED` | dispatch |
+| `*` | `Disconnect` | `CLOSING` | close, publish `ConnectionFailed` |
+| `*` | `FatalError{reason}` | `CLOSING` | send `ERROR{reason}` (best-effort), close, publish `ConnectionFailed` |
+| `*` | `Shutdown` | `CLOSING` | send `ERROR{SERVER_SHUTDOWN}` (best-effort), close |
+| `CLOSING` | `CloseDone` | `CLOSED` | release resources |
+
+**Dispatch in `REGISTERED`** (in `ConnectionManager`, not FSM):
+
+- `RELAY_PONG` → `PongReceived{conn_id}`
+- `RENDEZVOUS_REQUEST` → `RendezvousRequestReceived{conn_id, target_peer_id, session_nonce}`
+- `RENDEZVOUS_ACCEPT` → `RendezvousAcceptReceived{conn_id, session_nonce}`
+- `RENDEZVOUS_REJECT` → `RendezvousRejectReceived{conn_id, session_nonce, reason}`
+- `RENDEZVOUS_CANCEL` → `RendezvousCancelReceived{conn_id, session_nonce}`
+- `PIPE_DATA` → `RelayDataReceived{conn_id, pipe_id, payload}`
+
+**Identity rule.** Source identity of every message after `REGISTERED` is `PeerRegistry::peer_id_for(conn_id)`, never a `peer_id` from the message body. Empty binding → `PROTOCOL_VIOLATION`.
+
+---
+
+## Presence State Machine
+
+One `PresenceFsm` per registered peer. Owns liveness after `REGISTER_OK`.
+
+### States
+
+| State | Meaning |
+|---|---|
+| `REGISTERED` | Peer registered and responding. |
+| `DEAD` | Liveness lost or connection closed. |
+
+Terminal: `DEAD`.
+
+### Events
+
+`PingTick`, `PongReceived`, `PingTimeout`, `Disconnect`.
+
+### Transitions
+
+| From | Event | To | Action |
+|---|---|---|---|
+| `REGISTERED` | `PingTick` | `REGISTERED` | send `RELAY_PING`, start pong timer, reschedule `PingTick` |
+| `REGISTERED` | `PongReceived` | `REGISTERED` | reset pong timer |
+| `REGISTERED` | `PingTimeout` | `DEAD` | publish `PeerDead{peer_id, conn_id}` |
+| `REGISTERED` | `Disconnect` | `DEAD` | cancel timers, publish `PeerDead{peer_id, conn_id}` |
+| `DEAD` | any | `DEAD` | ignore |
+
+Defaults: `PingTick` 15 s, pong timeout 30 s (configurable, ≥ `2 × PingTick`). `PongReceived` resets pong timer. `PingTimeout` fires once per missed pong, not once per missed ping.
+
+`PeerDead` triggers cleanup in `PeerRegistry`, `RendezvousManager`, `RelayManager`.
+
+---
+
+## Rendezvous State Machine
+
+One `RendezvousFsm` per pending request, keyed by `(requester_conn_id, session_nonce)`. Duplicate `session_nonce` from same requester → `PROTOCOL_VIOLATION`. Multiple pending requests per target allowed subject to busy policy.
+
+### States
+
+| State | Meaning |
+|---|---|
+| `PENDING` | `RENDEZVOUS_MATCH` sent, awaiting `ACCEPT`/`REJECT`/`CANCEL`. |
+| `ACCEPTED` | Target accepted; pipe creation requested. |
+| `REJECTED` | Target rejected. |
+| `CANCELLED` | Requester cancelled or disconnected. |
+| `EXPIRED` | Request timed out or target disconnected. |
+
+Terminal: `ACCEPTED`, `REJECTED`, `CANCELLED`, `EXPIRED`.
+
+### Events
+
+`Accept`, `Reject{reason}`, `Cancel`, `Timeout`, `RequesterDisconnected`, `TargetDisconnected`.
+
+### Transitions
+
+| From | Event | To | Action |
+|---|---|---|---|
+| `PENDING` | `Accept` | `ACCEPTED` | publish `CreatePipe{requester_conn_id, target_conn_id}` |
+| `PENDING` | `Reject{reason}` | `REJECTED` | send `ERROR{reason}` to requester |
+| `PENDING` | `Cancel` | `CANCELLED` | send `RENDEZVOUS_CANCEL` to target |
+| `PENDING` | `Timeout` | `EXPIRED` | send `ERROR{PEER_OFFLINE}` to requester |
+| `PENDING` | `RequesterDisconnected` | `CANCELLED` | send `RENDEZVOUS_CANCEL` to target (best-effort) |
+| `PENDING` | `TargetDisconnected` | `EXPIRED` | send `ERROR{PEER_OFFLINE}` to requester (best-effort) |
+| terminal | any | same | ignore late `ACCEPT`/`REJECT`/`CANCEL` (not `PROTOCOL_VIOLATION`) |
+
+Pending timeout: 60 s, started when `RENDEZVOUS_MATCH` is sent.
+
+**Busy policy** on `RENDEZVOUS_REQUEST`:
+
+1. Target registered → else `ERROR{PEER_OFFLINE}`.
+2. Target has no `ACCEPTED` rendezvous and no active pipe → else `ERROR{PEER_BUSY}`.
+3. Requester has no pending request to this target → else `PROTOCOL_VIOLATION`.
+4. Requester pending count below limit → else `ERROR{RATE_LIMITED}`.
+
+Only after all four checks: FSM → `PENDING`, send `RENDEZVOUS_MATCH`.
+
+**Correlation** by `(sender_conn_id, session_nonce)`:
+
+- `ACCEPT`/`REJECT` must come from target connection.
+- `CANCEL` must come from requester connection.
+- Wrong side or unknown `session_nonce` → `PROTOCOL_VIOLATION`.
+
+---
+
+## Relay Pipe State Machine
+
+One `RelayPipeFsm` per active pipe, keyed by `pipe_id`. Exactly two endpoints, both `REGISTERED`.
+
+### States
+
+| State | Meaning |
+|---|---|
+| `CREATED` | Pipe allocated; `PIPE_OPEN` not yet sent to both. |
+| `OPEN` | `PIPE_OPEN` sent to both; forwarding enabled. |
+| `CLOSING` | Close initiated; `PIPE_CLOSE` sent; buffers releasing. |
+| `CLOSED` | Resources released. |
+
+Terminal: `CLOSED`.
+
+### Events
+
+`BothOpened`, `DataFromEndpoint{conn_id}`, `EndpointDisconnected{conn_id}`, `CloseRequested{reason}`, `Overload`, `CloseDone`.
+
+### Transitions
+
+| From | Event | To | Action |
+|---|---|---|---|
+| `CREATED` | `BothOpened` | `OPEN` | send `PIPE_OPEN{pipe_id}` to both; enable forwarding |
+| `OPEN` | `DataFromEndpoint{a}` | `OPEN` | forward to `b` (bounded queue) |
+| `OPEN` | `DataFromEndpoint{b}` | `OPEN` | forward to `a` |
+| `OPEN` | `Overload` | `CLOSING` | send `PIPE_CLOSE{pipe_id, OVERLOAD}` to both; release buffers |
+| `OPEN` | `EndpointDisconnected{a}` | `CLOSING` | send `PIPE_CLOSE{pipe_id, PEER_DISCONNECTED}` to `b`; release buffers |
+| `OPEN` | `CloseRequested{reason}` | `CLOSING` | send `PIPE_CLOSE{pipe_id, reason}` to both; release buffers |
+| `OPEN` | `Shutdown` | `CLOSING` | send `PIPE_CLOSE{pipe_id, SERVER_SHUTDOWN}` to both; release buffers |
+| `CLOSING` | `CloseDone` | `CLOSED` | release pipe record |
+
+`DataFromEndpoint` from non-endpoint connection → `PROTOCOL_VIOLATION` in `RelayManager`, before FSM.
+
+**Forwarding.** Payload bytes unchanged, no parse/decrypt/reorder. Per-direction byte order preserved. `PIPE_DATA` boundaries are **not** exposed to the peers' session layer — client `ITransport` sees a continuous ordered byte stream. Relay may coalesce/split `PIPE_DATA` frames; clients must not assume one `PIPE_DATA` per session frame.
+
+**Ownership.** Connection may send `PIPE_DATA` only for a pipe where it is an endpoint → else `PROTOCOL_VIOLATION`.
+
+---
+
+## Backpressure
+
+Each pipe direction has a bounded outbound queue, default 1 MiB of queued data bytes.
+
+When `queued_bytes + incoming.size() > limit`:
+
+1. Stop reading further `PIPE_DATA` from source connection (connection-level read pause). Control frames (`RELAY_PING`, `ERROR`, `PIPE_CLOSE`, `PIPE_OPEN`) still read — priority over data.
+2. Resume reads when destination queue drains below low watermark (e.g. 50%).
+
+If limit exceeded despite pause (single frame larger than remaining queue, or source ignores TCP backpressure) → `OPEN → CLOSING` with `Overload`, both endpoints get `PIPE_CLOSE{OVERLOAD}`.
+
+Control frames have their own bounded queue (default 64 KiB), served before data. Full control queue → `PROTOCOL_VIOLATION`.
+
+Individual `PIPE_DATA` frames are never dropped — would break ordered byte-stream contract.
+
+
 

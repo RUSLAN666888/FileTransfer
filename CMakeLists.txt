@@ -145,6 +145,26 @@ else()
 endif()
 
 # ============================================================
+# Server
+# ============================================================
+
+add_library(ft_server STATIC
+    src_server/domain/fsm/connection_fsm.cpp
+    src_server/domain/fsm/presence_fsm.cpp
+    src_server/domain/fsm/rendezvous_fsm.cpp
+    src_server/domain/fsm/relay_pipe_fsm.cpp
+)
+
+target_include_directories(ft_server
+    PUBLIC
+        ${CMAKE_SOURCE_DIR}/src_server
+)
+
+target_link_libraries(ft_server PUBLIC
+    ft_common
+)
+
+# ============================================================
 # Application
 # ============================================================
 
@@ -254,3 +274,21 @@ target_link_libraries(test_transport
 )
 
 gtest_discover_tests(test_transport)
+
+# Server tests
+
+add_executable(test_server
+    tests_server/domain/test_connection_fsm.cpp
+    tests_server/domain/test_presence_fsm.cpp
+    tests_server/domain/test_rendezvous_fsm.cpp
+    tests_server/domain/test_relay_pipe_fsm.cpp
+)
+
+target_link_libraries(test_server
+    PRIVATE
+        ft_server
+        GTest::gtest
+        GTest::gtest_main
+)
+
+gtest_discover_tests(test_server)
