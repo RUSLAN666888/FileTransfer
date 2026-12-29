@@ -153,6 +153,8 @@ add_library(ft_server STATIC
     src_server/domain/fsm/presence_fsm.cpp
     src_server/domain/fsm/rendezvous_fsm.cpp
     src_server/domain/fsm/relay_pipe_fsm.cpp
+
+    src_server/protocol/relay_frame_codec.cpp
 )
 
 target_include_directories(ft_server
@@ -282,6 +284,8 @@ add_executable(test_server
     tests_server/domain/test_presence_fsm.cpp
     tests_server/domain/test_rendezvous_fsm.cpp
     tests_server/domain/test_relay_pipe_fsm.cpp
+
+    tests_server/protocol/test_relay_frame_codec.cpp
 )
 
 target_link_libraries(test_server
