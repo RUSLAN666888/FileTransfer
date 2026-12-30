@@ -40,6 +40,9 @@ add_library(ft_common STATIC
     src_common/transport/tls/tls_listener.cpp
     src_common/transport/tls/tls_context.cpp
     src_common/transport/tls/tls_connector.cpp
+
+    src_common/infra/crypto/sodium_crypto.cpp
+    src_common/domain/value/peer_id.cpp
 )
 
 target_include_directories(ft_common
@@ -86,7 +89,6 @@ endif()
 
 add_library(ft_core STATIC
     src/infra/crypto/sodium_random.cpp
-    src/infra/crypto/sodium_crypto.cpp
     src/infra/file_system/file_system.cpp
     src/infra/keystore/file_keystore.cpp
     src/infra/database/database.cpp
@@ -97,7 +99,6 @@ add_library(ft_core STATIC
     src/infra/database/repositories/sqlite_history_repository.cpp
     src/infra/database/repositories/sqlite_log_repository.cpp
 
-    src/domain/value/peer_id.cpp
     src/domain/value/transfer_id.cpp
     src/domain/identity_service.cpp
     src/domain/fsm/session_fsm.cpp
@@ -155,6 +156,8 @@ add_library(ft_server STATIC
     src_server/domain/fsm/relay_pipe_fsm.cpp
 
     src_server/protocol/relay_frame_codec.cpp
+
+    src_server/app/peer_registry.cpp
 )
 
 target_include_directories(ft_server
@@ -286,6 +289,8 @@ add_executable(test_server
     tests_server/domain/test_relay_pipe_fsm.cpp
 
     tests_server/protocol/test_relay_frame_codec.cpp
+
+    tests_server/app/test_peer_registry.cpp
 )
 
 target_link_libraries(test_server
