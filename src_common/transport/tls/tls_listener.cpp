@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
-#include <string>
 
 namespace transport
 {
@@ -157,8 +156,8 @@ void TlsListener::async_accept(std::stop_token cancellation_token, AcceptHandler
                                                                handler(infra::Error{"TLS server handshake failed: " + handshake_ec.message()});
                                                                return;
                                                            }
-
-                                                           handler(std::unique_ptr<TlsTransport>(new TlsTransport(context_, std::move(*stream))));
+                                                           std::unique_ptr<ITransport> conn{new TlsTransport(context_, std::move(*stream))};
+                                                           handler(std::move(conn));
                                                        });
                            });
                    });
