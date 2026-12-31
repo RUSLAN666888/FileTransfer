@@ -26,7 +26,7 @@ size_t effect_count(const Result& r) { return r.second.size(); }
 
 RelayPipeEvent ev(RelayPipeEventType t) { return RelayPipeEvent{t}; }
 
-RelayPipeEvent close_req(RelayPipeErrorCode reason)
+RelayPipeEvent close_req(RelayErrorCode reason)
 {
     RelayPipeEvent e{};
     e.type = RelayPipeEventType::CloseRequested;
@@ -79,7 +79,7 @@ TEST(RelayPipeFsm, OverloadClosesWithOverloadToBoth)
     EXPECT_EQ(r.first, RelayPipeState::Closing);
     auto* err = find_effect(r, RelayPipeEffectType::SendPipeCloseToBoth);
     ASSERT_NE(err, nullptr);
-    EXPECT_EQ(err->error, RelayPipeErrorCode::Overload);
+    EXPECT_EQ(err->error, RelayErrorCode::Overload);
     EXPECT_TRUE(has_effect(r, RelayPipeEffectType::ReleaseBuffers));
     EXPECT_EQ(effect_count(r), 2u);
 }
@@ -90,7 +90,7 @@ TEST(RelayPipeFsm, EndpointDisconnectedNotifiesOtherEndpointOnly)
     EXPECT_EQ(r.first, RelayPipeState::Closing);
     auto* err = find_effect(r, RelayPipeEffectType::SendPipeCloseToOtherEndpoint);
     ASSERT_NE(err, nullptr);
-    EXPECT_EQ(err->error, RelayPipeErrorCode::PeerDisconnected);
+    EXPECT_EQ(err->error, RelayErrorCode::PeerDisconnected);
     EXPECT_FALSE(has_effect(r, RelayPipeEffectType::SendPipeCloseToBoth));
     EXPECT_TRUE(has_effect(r, RelayPipeEffectType::ReleaseBuffers));
     EXPECT_EQ(effect_count(r), 2u);
@@ -98,17 +98,17 @@ TEST(RelayPipeFsm, EndpointDisconnectedNotifiesOtherEndpointOnly)
 
 TEST(RelayPipeFsm, CloseRequestedForwardsReasonToBoth)
 {
-    auto r = handle(RelayPipeState::Open, close_req(RelayPipeErrorCode::PeerDisconnected));
+    auto r = handle(RelayPipeState::Open, close_req(RelayErrorCode::PeerDisconnected));
     EXPECT_EQ(r.first, RelayPipeState::Closing);
     auto* err = find_effect(r, RelayPipeEffectType::SendPipeCloseToBoth);
     ASSERT_NE(err, nullptr);
-    EXPECT_EQ(err->error, RelayPipeErrorCode::PeerDisconnected);
+    EXPECT_EQ(err->error, RelayErrorCode::PeerDisconnected);
     EXPECT_TRUE(has_effect(r, RelayPipeEffectType::ReleaseBuffers));
 }
 
 TEST(RelayPipeFsm, CloseRequestedPreservesReason)
 {
-    for (auto code : {RelayPipeErrorCode::PeerDisconnected, RelayPipeErrorCode::Overload, RelayPipeErrorCode::Internal})
+    for (auto code : {RelayErrorCode::PeerDisconnected, RelayErrorCode::Overload, RelayErrorCode::Internal})
     {
         auto r = handle(RelayPipeState::Open, close_req(code));
         auto* err = find_effect(r, RelayPipeEffectType::SendPipeCloseToBoth);
@@ -123,7 +123,7 @@ TEST(RelayPipeFsm, ShutdownInOpenSendsServerShutdownToBoth)
     EXPECT_EQ(r.first, RelayPipeState::Closing);
     auto* err = find_effect(r, RelayPipeEffectType::SendPipeCloseToBoth);
     ASSERT_NE(err, nullptr);
-    EXPECT_EQ(err->error, RelayPipeErrorCode::ServerShutdown);
+    EXPECT_EQ(err->error, RelayErrorCode::ServerShutdown);
     EXPECT_TRUE(has_effect(r, RelayPipeEffectType::ReleaseBuffers));
 }
 

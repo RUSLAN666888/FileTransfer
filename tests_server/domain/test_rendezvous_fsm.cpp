@@ -26,7 +26,7 @@ size_t effect_count(const Result& r) { return r.second.size(); }
 
 RendezvousEvent ev(RendezvousEventType t) { return RendezvousEvent{t}; }
 
-RendezvousEvent reject_ev(RendezvousErrorCode code)
+RendezvousEvent reject_ev(RelayErrorCode code)
 {
     RendezvousEvent e{};
     e.type = RendezvousEventType::Reject;
@@ -49,11 +49,11 @@ TEST(RendezvousFsm, AcceptPublishesCreatePipeThenDone)
 
 TEST(RendezvousFsm, RejectSendsErrorWithReason)
 {
-    auto r = handle(RendezvousState::Pending, reject_ev(RendezvousErrorCode::UserRejected));
+    auto r = handle(RendezvousState::Pending, reject_ev(RelayErrorCode::UserRejected));
     EXPECT_EQ(r.first, RendezvousState::Rejected);
     auto* err = find_effect(r, RendezvousEffectType::SendErrorToRequester);
     ASSERT_NE(err, nullptr);
-    EXPECT_EQ(err->error, RendezvousErrorCode::UserRejected);
+    EXPECT_EQ(err->error, RelayErrorCode::UserRejected);
     EXPECT_TRUE(has_effect(r, RendezvousEffectType::PublishRendezvousDone));
     EXPECT_FALSE(has_effect(r, RendezvousEffectType::PublishCreatePipe));
     EXPECT_EQ(effect_count(r), 2u);
@@ -61,7 +61,7 @@ TEST(RendezvousFsm, RejectSendsErrorWithReason)
 
 TEST(RendezvousFsm, RejectPreservesErrorCode)
 {
-    for (auto code : {RendezvousErrorCode::UserRejected, RendezvousErrorCode::PeerBusy, RendezvousErrorCode::Internal})
+    for (auto code : {RelayErrorCode::UserRejected, RelayErrorCode::PeerBusy, RelayErrorCode::Internal})
     {
         auto r = handle(RendezvousState::Pending, reject_ev(code));
         auto* err = find_effect(r, RendezvousEffectType::SendErrorToRequester);
@@ -85,7 +85,7 @@ TEST(RendezvousFsm, TimeoutSendsPeerOfflineToRequester)
     EXPECT_EQ(r.first, RendezvousState::Expired);
     auto* err = find_effect(r, RendezvousEffectType::SendErrorToRequester);
     ASSERT_NE(err, nullptr);
-    EXPECT_EQ(err->error, RendezvousErrorCode::PeerOffline);
+    EXPECT_EQ(err->error, RelayErrorCode::PeerOffline);
     EXPECT_TRUE(has_effect(r, RendezvousEffectType::PublishRendezvousDone));
     EXPECT_EQ(effect_count(r), 2u);
 }
@@ -104,7 +104,7 @@ TEST(RendezvousFsm, TargetDisconnectedSendsPeerOfflineToRequester)
     EXPECT_EQ(r.first, RendezvousState::Expired);
     auto* err = find_effect(r, RendezvousEffectType::SendErrorToRequester);
     ASSERT_NE(err, nullptr);
-    EXPECT_EQ(err->error, RendezvousErrorCode::PeerOffline);
+    EXPECT_EQ(err->error, RelayErrorCode::PeerOffline);
     EXPECT_TRUE(has_effect(r, RendezvousEffectType::PublishRendezvousDone));
 }
 
@@ -164,7 +164,7 @@ TEST(RendezvousFsm, DoneIsAlwaysLastEffect)
     EXPECT_EQ(r1.second.back().type, RendezvousEffectType::PublishRendezvousDone);
 
     // Reject: SendError, Done
-    auto r2 = handle(RendezvousState::Pending, reject_ev(RendezvousErrorCode::UserRejected));
+    auto r2 = handle(RendezvousState::Pending, reject_ev(RelayErrorCode::UserRejected));
     ASSERT_EQ(effect_count(r2), 2u);
     EXPECT_EQ(r2.second.back().type, RendezvousEffectType::PublishRendezvousDone);
 

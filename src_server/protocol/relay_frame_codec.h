@@ -4,8 +4,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "domain/value/relay_message_type.h"
 #include "infra/result.h"
-#include "protocol/relay_message_type.h"
 
 namespace protocol
 {
@@ -38,7 +38,7 @@ class RelayFrameCodec
 
     struct Frame
     {
-        RelayMessageType type;
+        domain::RelayMessageType type;
         std::vector<std::uint8_t> payload;
 
         bool operator==(const Frame&) const = default;

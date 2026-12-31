@@ -21,7 +21,7 @@ std::uint32_t read_u32_be(const std::uint8_t* in)
     return (static_cast<std::uint32_t>(in[0]) << 24) | (static_cast<std::uint32_t>(in[1]) << 16) | (static_cast<std::uint32_t>(in[2]) << 8) | static_cast<std::uint32_t>(in[3]);
 }
 
-std::size_t max_payload_for(RelayMessageType t)
+std::size_t max_payload_for(domain::RelayMessageType t)
 {
     const auto v = static_cast<std::uint8_t>(t);
     if (v <= 0x1F)
@@ -61,7 +61,7 @@ infra::Result<RelayFrameCodec::Frame> RelayFrameCodec::decode(const std::vector<
         return infra::Error{"unknown protocol version"};
     }
 
-    const auto type = relay_message_type_from_wire(bytes[1]);
+    const auto type = domain::relay_message_type_from_wire(bytes[1]);
     if (!type)
     {
         return infra::Error{"unknown message type"};

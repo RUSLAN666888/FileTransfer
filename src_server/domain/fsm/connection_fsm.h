@@ -5,6 +5,8 @@
 #include <utility>
 #include <vector>
 
+#include "domain/value/relay_error_code.h"
+
 namespace domain
 {
 
@@ -49,23 +51,6 @@ enum class ConnectionEventType
     CloseDone,
 };
 
-/// @brief Error code carried by ERROR frames and by RegisterInvalid.
-enum class ConnectionErrorCode : uint16_t
-{
-    None = 0,
-    PeerOffline = 1,
-    PeerBusy = 2,
-    RateLimited = 3,
-    AlreadyRegistered = 4,
-    ProtocolViolation = 5,
-    Overload = 6,
-    Internal = 7,
-    UserRejected = 8,
-    UserCancelled = 9,
-    PeerDisconnected = 10,
-    ServerShutdown = 11,
-};
-
 struct ConnectionEvent
 {
     ConnectionEventType type;
@@ -74,7 +59,7 @@ struct ConnectionEvent
     ConnectionFrameType frame_type = ConnectionFrameType::Unknown;
 
     // Meaningful only for RegisterInvalid and FatalError.
-    ConnectionErrorCode error = ConnectionErrorCode::None;
+    RelayErrorCode error = RelayErrorCode::None;
 };
 
 enum class ConnectionEffectType
@@ -92,7 +77,7 @@ struct ConnectionEffect
     ConnectionEffectType type;
 
     // Meaningful only when type == SendError or PublishConnectionFailed.
-    ConnectionErrorCode error = ConnectionErrorCode::None;
+    RelayErrorCode error = RelayErrorCode::None;
 };
 
 /// @brief Connection lifecycle FSM (relay side).

@@ -3,6 +3,7 @@
 #include "protocol/relay_frame_codec.h"
 
 using namespace protocol;
+using namespace domain;
 
 TEST(RelayFrameCodec, EncodeDecodeRoundTripControlNoPayload)
 {

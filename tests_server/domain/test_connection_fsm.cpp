@@ -45,7 +45,7 @@ ConnectionEvent frame_ev(ConnectionFrameType ft)
     return e;
 }
 
-ConnectionEvent error_ev(ConnectionEventType t, ConnectionErrorCode code)
+ConnectionEvent error_ev(ConnectionEventType t, RelayErrorCode code)
 {
     ConnectionEvent e{};
     e.type = t;
@@ -110,7 +110,7 @@ TEST(ConnectionFsm, NonRegisterFrameInTlsReadyIsProtocolViolation)
         EXPECT_EQ(r.first, ConnectionState::Closing) << "frame_type=" << (int)ft;
         auto* err = find_effect(r, ConnectionEffectType::SendError);
         ASSERT_NE(err, nullptr) << "frame_type=" << (int)ft;
-        EXPECT_EQ(err->error, ConnectionErrorCode::ProtocolViolation);
+        EXPECT_EQ(err->error, RelayErrorCode::ProtocolViolation);
         EXPECT_TRUE(has_effect(r, ConnectionEffectType::CloseTransport));
         EXPECT_TRUE(has_effect(r, ConnectionEffectType::PublishConnectionFailed));
     }
@@ -128,18 +128,18 @@ TEST(ConnectionFsm, RegisterValidMovesToRegisteredAndSendsOk)
 
 TEST(ConnectionFsm, RegisterInvalidSendsErrorAndCloses)
 {
-    auto r = handle(ConnectionState::TlsReady, error_ev(ConnectionEventType::RegisterInvalid, ConnectionErrorCode::ProtocolViolation));
+    auto r = handle(ConnectionState::TlsReady, error_ev(ConnectionEventType::RegisterInvalid, RelayErrorCode::ProtocolViolation));
     EXPECT_EQ(r.first, ConnectionState::Closing);
     auto* err = find_effect(r, ConnectionEffectType::SendError);
     ASSERT_NE(err, nullptr);
-    EXPECT_EQ(err->error, ConnectionErrorCode::ProtocolViolation);
+    EXPECT_EQ(err->error, RelayErrorCode::ProtocolViolation);
     EXPECT_TRUE(has_effect(r, ConnectionEffectType::CloseTransport));
     EXPECT_TRUE(has_effect(r, ConnectionEffectType::PublishConnectionFailed));
 }
 
 TEST(ConnectionFsm, RegisterInvalidPreservesErrorCode)
 {
-    for (auto code : {ConnectionErrorCode::ProtocolViolation, ConnectionErrorCode::Internal, ConnectionErrorCode::RateLimited})
+    for (auto code : {RelayErrorCode::ProtocolViolation, RelayErrorCode::Internal, RelayErrorCode::RateLimited})
     {
         auto r = handle(ConnectionState::TlsReady, error_ev(ConnectionEventType::RegisterInvalid, code));
         auto* err = find_effect(r, ConnectionEffectType::SendError);
@@ -159,11 +159,11 @@ TEST(ConnectionFsm, DisconnectInTlsReadyClosesWithoutError)
 
 TEST(ConnectionFsm, FatalErrorInTlsReadyForwardsCode)
 {
-    auto r = handle(ConnectionState::TlsReady, error_ev(ConnectionEventType::FatalError, ConnectionErrorCode::ProtocolViolation));
+    auto r = handle(ConnectionState::TlsReady, error_ev(ConnectionEventType::FatalError, RelayErrorCode::ProtocolViolation));
     EXPECT_EQ(r.first, ConnectionState::Closing);
     auto* err = find_effect(r, ConnectionEffectType::SendError);
     ASSERT_NE(err, nullptr);
-    EXPECT_EQ(err->error, ConnectionErrorCode::ProtocolViolation);
+    EXPECT_EQ(static_cast<int>(err->error), static_cast<int>(RelayErrorCode::ProtocolViolation));
     EXPECT_TRUE(has_effect(r, ConnectionEffectType::CloseTransport));
     EXPECT_TRUE(has_effect(r, ConnectionEffectType::PublishConnectionFailed));
 }
@@ -174,7 +174,7 @@ TEST(ConnectionFsm, ShutdownInTlsReadySendsShutdownButDoesNotPublishFailure)
     EXPECT_EQ(r.first, ConnectionState::Closing);
     auto* err = find_effect(r, ConnectionEffectType::SendError);
     ASSERT_NE(err, nullptr);
-    EXPECT_EQ(err->error, ConnectionErrorCode::ServerShutdown);
+    EXPECT_EQ(static_cast<int>(err->error), static_cast<int>(RelayErrorCode::ServerShutdown));
     EXPECT_TRUE(has_effect(r, ConnectionEffectType::CloseTransport));
     EXPECT_FALSE(has_effect(r, ConnectionEffectType::PublishConnectionFailed));
 }
@@ -187,7 +187,7 @@ TEST(ConnectionFsm, RegisterFrameInRegisteredIsAlreadyRegistered)
     EXPECT_EQ(r.first, ConnectionState::Closing);
     auto* err = find_effect(r, ConnectionEffectType::SendError);
     ASSERT_NE(err, nullptr);
-    EXPECT_EQ(err->error, ConnectionErrorCode::AlreadyRegistered);
+    EXPECT_EQ(static_cast<int>(err->error), static_cast<int>(RelayErrorCode::AlreadyRegistered));
     EXPECT_TRUE(has_effect(r, ConnectionEffectType::CloseTransport));
     EXPECT_TRUE(has_effect(r, ConnectionEffectType::PublishConnectionFailed));
 }
@@ -215,11 +215,11 @@ TEST(ConnectionFsm, DisconnectInRegisteredClosesWithoutError)
 
 TEST(ConnectionFsm, FatalErrorInRegisteredForwardsCode)
 {
-    auto r = handle(ConnectionState::Registered, error_ev(ConnectionEventType::FatalError, ConnectionErrorCode::ProtocolViolation));
+    auto r = handle(ConnectionState::Registered, error_ev(ConnectionEventType::FatalError, RelayErrorCode::ProtocolViolation));
     EXPECT_EQ(r.first, ConnectionState::Closing);
     auto* err = find_effect(r, ConnectionEffectType::SendError);
     ASSERT_NE(err, nullptr);
-    EXPECT_EQ(err->error, ConnectionErrorCode::ProtocolViolation);
+    EXPECT_EQ(static_cast<int>(err->error), static_cast<int>(RelayErrorCode::ProtocolViolation));
     EXPECT_TRUE(has_effect(r, ConnectionEffectType::CloseTransport));
     EXPECT_TRUE(has_effect(r, ConnectionEffectType::PublishConnectionFailed));
 }
@@ -230,7 +230,7 @@ TEST(ConnectionFsm, ShutdownInRegisteredSendsShutdownButDoesNotPublishFailure)
     EXPECT_EQ(r.first, ConnectionState::Closing);
     auto* err = find_effect(r, ConnectionEffectType::SendError);
     ASSERT_NE(err, nullptr);
-    EXPECT_EQ(err->error, ConnectionErrorCode::ServerShutdown);
+    EXPECT_EQ(static_cast<int>(err->error), static_cast<int>(RelayErrorCode::ServerShutdown));
     EXPECT_TRUE(has_effect(r, ConnectionEffectType::CloseTransport));
     EXPECT_FALSE(has_effect(r, ConnectionEffectType::PublishConnectionFailed));
 }
@@ -273,7 +273,7 @@ TEST(ConnectionFsm, ClosedIsTerminal)
 TEST(ConnectionFsm, ClosingEffectOrderIsSendErrorThenCloseThenPublish)
 {
     // Protocol doc: SendError -> CloseTransport -> PublishConnectionFailed
-    auto r = handle(ConnectionState::TlsReady, error_ev(ConnectionEventType::RegisterInvalid, ConnectionErrorCode::ProtocolViolation));
+    auto r = handle(ConnectionState::TlsReady, error_ev(ConnectionEventType::RegisterInvalid, RelayErrorCode::ProtocolViolation));
     ASSERT_EQ(effect_count(r), 3u);
     EXPECT_EQ(r.second[0].type, ConnectionEffectType::SendError);
     EXPECT_EQ(r.second[1].type, ConnectionEffectType::CloseTransport);
@@ -293,6 +293,6 @@ TEST(ConnectionFsm, ShutdownEffectOrderHasNoPublishFailure)
     auto r = handle(ConnectionState::Registered, ev(ConnectionEventType::Shutdown));
     ASSERT_EQ(effect_count(r), 2u);
     EXPECT_EQ(r.second[0].type, ConnectionEffectType::SendError);
-    EXPECT_EQ(r.second[0].error, ConnectionErrorCode::ServerShutdown);
+    EXPECT_EQ(static_cast<int>(r.second[0].error), static_cast<int>(RelayErrorCode::ServerShutdown));
     EXPECT_EQ(r.second[1].type, ConnectionEffectType::CloseTransport);
 }

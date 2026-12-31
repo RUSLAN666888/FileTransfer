@@ -176,7 +176,7 @@ TEST(PeerRegistry, PeerIdMismatchPublishesInvalidProtocolViolation)
         [&](const RegisterInvalid& e)
         {
             EXPECT_EQ(e.conn_id, 1u);
-            EXPECT_EQ(e.error, domain::ConnectionErrorCode::ProtocolViolation);
+            EXPECT_EQ(e.error, domain::RelayErrorCode::ProtocolViolation);
             ++invalid_count;
         });
 
@@ -201,7 +201,7 @@ TEST(PeerRegistry, BadSignaturePublishesInvalidProtocolViolation)
         [&](const RegisterInvalid& e)
         {
             EXPECT_EQ(e.conn_id, 1u);
-            EXPECT_EQ(e.error, domain::ConnectionErrorCode::ProtocolViolation);
+            EXPECT_EQ(e.error, domain::RelayErrorCode::ProtocolViolation);
             ++invalid_count;
         });
 
@@ -228,7 +228,7 @@ TEST(PeerRegistry, DuplicatePeerIdPublishesAlreadyRegistered)
         [&](const RegisterInvalid& e)
         {
             EXPECT_EQ(e.conn_id, 2u);
-            EXPECT_EQ(e.error, domain::ConnectionErrorCode::AlreadyRegistered);
+            EXPECT_EQ(e.error, domain::RelayErrorCode::AlreadyRegistered);
             ++invalid_count;
         });
 
@@ -259,7 +259,7 @@ TEST(PeerRegistry, ConnectionFailedUnregistersAndPublishesUnregistered)
             ++unregistered_count;
         });
 
-    registry.on_connection_failed(ConnectionFailed{1, domain::ConnectionErrorCode::None});
+    registry.on_connection_failed(ConnectionFailed{1, domain::RelayErrorCode::None});
 
     EXPECT_EQ(unregistered_count, 1);
     EXPECT_FALSE(registry.is_registered(pid));
@@ -282,8 +282,8 @@ TEST(PeerRegistry, DoubleConnectionFailedIsIdempotent)
     int unregistered_count = 0;
     auto s = bus.subscribe<PeerUnregistered>([&](const PeerUnregistered&) { ++unregistered_count; });
 
-    registry.on_connection_failed(ConnectionFailed{1, domain::ConnectionErrorCode::None});
-    registry.on_connection_failed(ConnectionFailed{1, domain::ConnectionErrorCode::None});
+    registry.on_connection_failed(ConnectionFailed{1, domain::RelayErrorCode::None});
+    registry.on_connection_failed(ConnectionFailed{1, domain::RelayErrorCode::None});
 
     EXPECT_EQ(unregistered_count, 1);
 }
@@ -297,7 +297,7 @@ TEST(PeerRegistry, ConnectionFailedForUnknownConnectionIsNoOp)
     int unregistered_count = 0;
     auto s = bus.subscribe<PeerUnregistered>([&](const PeerUnregistered&) { ++unregistered_count; });
 
-    registry.on_connection_failed(ConnectionFailed{42, domain::ConnectionErrorCode::None});
+    registry.on_connection_failed(ConnectionFailed{42, domain::RelayErrorCode::None});
 
     EXPECT_EQ(unregistered_count, 0);
 }
@@ -343,7 +343,7 @@ TEST(PeerRegistry, PeerDeadThenConnectionFailedIsIdempotent)
     auto s = bus.subscribe<PeerUnregistered>([&](const PeerUnregistered&) { ++unregistered_count; });
 
     registry.on_peer_dead(PeerDead{pid, 1});
-    registry.on_connection_failed(ConnectionFailed{1, domain::ConnectionErrorCode::None});
+    registry.on_connection_failed(ConnectionFailed{1, domain::RelayErrorCode::None});
 
     EXPECT_EQ(unregistered_count, 1);
 }
@@ -358,7 +358,7 @@ TEST(PeerRegistry, CanReregisterAfterDisconnect)
     domain::PeerId pid = derive_peer_id(crypto, pubkey);
 
     registry.on_register_verify_request(make_request(1, crypto, pubkey));
-    registry.on_connection_failed(ConnectionFailed{1, domain::ConnectionErrorCode::None});
+    registry.on_connection_failed(ConnectionFailed{1, domain::RelayErrorCode::None});
 
     int valid_count = 0;
     auto s = bus.subscribe<RegisterValid>(

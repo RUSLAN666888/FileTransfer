@@ -10,17 +10,17 @@ std::pair<RendezvousState, std::vector<RendezvousEffect>> to_accepted()
 {
     return {RendezvousState::Accepted,
             {
-                {RendezvousEffectType::PublishCreatePipe, RendezvousErrorCode::None},
-                {RendezvousEffectType::PublishRendezvousDone, RendezvousErrorCode::None},
+                {RendezvousEffectType::PublishCreatePipe, RelayErrorCode::None},
+                {RendezvousEffectType::PublishRendezvousDone, RelayErrorCode::None},
             }};
 }
 
-std::pair<RendezvousState, std::vector<RendezvousEffect>> to_rejected(RendezvousErrorCode reason)
+std::pair<RendezvousState, std::vector<RendezvousEffect>> to_rejected(RelayErrorCode reason)
 {
     return {RendezvousState::Rejected,
             {
                 {RendezvousEffectType::SendErrorToRequester, reason},
-                {RendezvousEffectType::PublishRendezvousDone, RendezvousErrorCode::None},
+                {RendezvousEffectType::PublishRendezvousDone, RelayErrorCode::None},
             }};
 }
 
@@ -29,9 +29,9 @@ std::pair<RendezvousState, std::vector<RendezvousEffect>> to_cancelled(bool noti
     std::vector<RendezvousEffect> effects;
     if (notify_target)
     {
-        effects.push_back({RendezvousEffectType::SendRendezvousCancelToTarget, RendezvousErrorCode::None});
+        effects.push_back({RendezvousEffectType::SendRendezvousCancelToTarget, RelayErrorCode::None});
     }
-    effects.push_back({RendezvousEffectType::PublishRendezvousDone, RendezvousErrorCode::None});
+    effects.push_back({RendezvousEffectType::PublishRendezvousDone, RelayErrorCode::None});
     return {RendezvousState::Cancelled, std::move(effects)};
 }
 
@@ -40,9 +40,9 @@ std::pair<RendezvousState, std::vector<RendezvousEffect>> to_expired(bool notify
     std::vector<RendezvousEffect> effects;
     if (notify_requester)
     {
-        effects.push_back({RendezvousEffectType::SendErrorToRequester, RendezvousErrorCode::PeerOffline});
+        effects.push_back({RendezvousEffectType::SendErrorToRequester, RelayErrorCode::PeerOffline});
     }
-    effects.push_back({RendezvousEffectType::PublishRendezvousDone, RendezvousErrorCode::None});
+    effects.push_back({RendezvousEffectType::PublishRendezvousDone, RelayErrorCode::None});
     return {RendezvousState::Expired, std::move(effects)};
 }
 

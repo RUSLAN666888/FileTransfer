@@ -6,14 +6,14 @@ namespace domain
 namespace
 {
 
-std::pair<ConnectionState, std::vector<ConnectionEffect>> to_closing(ConnectionErrorCode error, bool publish_failure)
+std::pair<ConnectionState, std::vector<ConnectionEffect>> to_closing(RelayErrorCode error, bool publish_failure)
 {
     std::vector<ConnectionEffect> effects;
-    if (error != ConnectionErrorCode::None)
+    if (error != RelayErrorCode::None)
     {
         effects.push_back({ConnectionEffectType::SendError, error});
     }
-    effects.push_back({ConnectionEffectType::CloseTransport, ConnectionErrorCode::None});
+    effects.push_back({ConnectionEffectType::CloseTransport, RelayErrorCode::None});
     if (publish_failure)
     {
         effects.push_back({ConnectionEffectType::PublishConnectionFailed, error});
@@ -33,13 +33,13 @@ std::pair<ConnectionState, std::vector<ConnectionEffect>> handle(ConnectionState
         case ConnectionEventType::TlsHandshakeOk:
             return {ConnectionState::TlsReady, {}};
         case ConnectionEventType::TlsHandshakeFail:
-            return to_closing(ConnectionErrorCode::None, true);
+            return to_closing(RelayErrorCode::None, true);
         case ConnectionEventType::Disconnect:
-            return to_closing(ConnectionErrorCode::None, true);
+            return to_closing(RelayErrorCode::None, true);
         case ConnectionEventType::FatalError:
             return to_closing(event.error, true);
         case ConnectionEventType::Shutdown:
-            return to_closing(ConnectionErrorCode::ServerShutdown, false);
+            return to_closing(RelayErrorCode::ServerShutdown, false);
         default:
             return {state, {}};
         }
@@ -52,24 +52,24 @@ std::pair<ConnectionState, std::vector<ConnectionEffect>> handle(ConnectionState
             {
                 return {ConnectionState::TlsReady,
                         {
-                            {ConnectionEffectType::PublishRegisterVerify, ConnectionErrorCode::None},
+                            {ConnectionEffectType::PublishRegisterVerify, RelayErrorCode::None},
                         }};
             }
-            return to_closing(ConnectionErrorCode::ProtocolViolation, true);
+            return to_closing(RelayErrorCode::ProtocolViolation, true);
         case ConnectionEventType::RegisterValid:
             return {ConnectionState::Registered,
                     {
-                        {ConnectionEffectType::SendRegisterOk, ConnectionErrorCode::None},
-                        {ConnectionEffectType::PublishPeerRegistered, ConnectionErrorCode::None},
+                        {ConnectionEffectType::SendRegisterOk, RelayErrorCode::None},
+                        {ConnectionEffectType::PublishPeerRegistered, RelayErrorCode::None},
                     }};
         case ConnectionEventType::RegisterInvalid:
             return to_closing(event.error, true);
         case ConnectionEventType::Disconnect:
-            return to_closing(ConnectionErrorCode::None, true);
+            return to_closing(RelayErrorCode::None, true);
         case ConnectionEventType::FatalError:
             return to_closing(event.error, true);
         case ConnectionEventType::Shutdown:
-            return to_closing(ConnectionErrorCode::ServerShutdown, false);
+            return to_closing(RelayErrorCode::ServerShutdown, false);
         default:
             return {state, {}};
         }
@@ -80,15 +80,15 @@ std::pair<ConnectionState, std::vector<ConnectionEffect>> handle(ConnectionState
         case ConnectionEventType::FrameReceived:
             if (event.frame_type == ConnectionFrameType::Register)
             {
-                return to_closing(ConnectionErrorCode::AlreadyRegistered, true);
+                return to_closing(RelayErrorCode::AlreadyRegistered, true);
             }
             return {ConnectionState::Registered, {}};
         case ConnectionEventType::Disconnect:
-            return to_closing(ConnectionErrorCode::None, true);
+            return to_closing(RelayErrorCode::None, true);
         case ConnectionEventType::FatalError:
             return to_closing(event.error, true);
         case ConnectionEventType::Shutdown:
-            return to_closing(ConnectionErrorCode::ServerShutdown, false);
+            return to_closing(RelayErrorCode::ServerShutdown, false);
         default:
             return {state, {}};
         }

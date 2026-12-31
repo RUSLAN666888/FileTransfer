@@ -49,7 +49,7 @@ void PeerRegistry::on_register_verify_request(const RegisterVerifyRequest& e)
     const domain::PeerId derived = domain::PeerId::from_sha256_truncated(digest);
     if (derived != e.peer_id)
     {
-        bus_.publish(RegisterInvalid{e.conn_id, domain::ConnectionErrorCode::ProtocolViolation});
+        bus_.publish(RegisterInvalid{e.conn_id, domain::RelayErrorCode::ProtocolViolation});
         return;
     }
 
@@ -58,14 +58,14 @@ void PeerRegistry::on_register_verify_request(const RegisterVerifyRequest& e)
     const bool sig_ok = crypto_.ed25519Verify(e.signature.data(), msg.data(), msg.size(), e.pubkey.data());
     if (!sig_ok)
     {
-        bus_.publish(RegisterInvalid{e.conn_id, domain::ConnectionErrorCode::ProtocolViolation});
+        bus_.publish(RegisterInvalid{e.conn_id, domain::RelayErrorCode::ProtocolViolation});
         return;
     }
 
     // 3. One active registration per PeerId.
     if (peer_to_conn_.contains(e.peer_id))
     {
-        bus_.publish(RegisterInvalid{e.conn_id, domain::ConnectionErrorCode::AlreadyRegistered});
+        bus_.publish(RegisterInvalid{e.conn_id, domain::RelayErrorCode::AlreadyRegistered});
         return;
     }
 

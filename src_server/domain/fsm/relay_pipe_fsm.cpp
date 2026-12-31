@@ -6,7 +6,7 @@ namespace domain
 namespace
 {
 
-std::pair<RelayPipeState, std::vector<RelayPipeEffect>> to_closing(RelayPipeErrorCode error, bool notify_both)
+std::pair<RelayPipeState, std::vector<RelayPipeEffect>> to_closing(RelayErrorCode error, bool notify_both)
 {
     std::vector<RelayPipeEffect> effects;
     if (notify_both)
@@ -17,7 +17,7 @@ std::pair<RelayPipeState, std::vector<RelayPipeEffect>> to_closing(RelayPipeErro
     {
         effects.push_back({RelayPipeEffectType::SendPipeCloseToOtherEndpoint, error});
     }
-    effects.push_back({RelayPipeEffectType::ReleaseBuffers, RelayPipeErrorCode::None});
+    effects.push_back({RelayPipeEffectType::ReleaseBuffers, RelayErrorCode::None});
     return {RelayPipeState::Closing, std::move(effects)};
 }
 
@@ -33,13 +33,13 @@ std::pair<RelayPipeState, std::vector<RelayPipeEffect>> handle(RelayPipeState st
         case RelayPipeEventType::BothOpened:
             return {RelayPipeState::Open,
                     {
-                        {RelayPipeEffectType::SendPipeOpenToBoth, RelayPipeErrorCode::None},
+                        {RelayPipeEffectType::SendPipeOpenToBoth, RelayErrorCode::None},
                     }};
         case RelayPipeEventType::Shutdown:
             // Pipe was never opened: no PIPE_OPEN sent, no PIPE_CLOSE to send.
             return {RelayPipeState::Closing,
                     {
-                        {RelayPipeEffectType::PublishPipeClosed, RelayPipeErrorCode::None},
+                        {RelayPipeEffectType::PublishPipeClosed, RelayErrorCode::None},
                     }};
         default:
             return {state, {}};
@@ -53,18 +53,18 @@ std::pair<RelayPipeState, std::vector<RelayPipeEffect>> handle(RelayPipeState st
             return {RelayPipeState::Open, {}};
 
         case RelayPipeEventType::Overload:
-            return to_closing(RelayPipeErrorCode::Overload, true);
+            return to_closing(RelayErrorCode::Overload, true);
 
         case RelayPipeEventType::EndpointDisconnected:
             // The surviving endpoint gets PIPE_CLOSE{PEER_DISCONNECTED}.
             // RelayManager resolves which endpoint is "other".
-            return to_closing(RelayPipeErrorCode::PeerDisconnected, false);
+            return to_closing(RelayErrorCode::PeerDisconnected, false);
 
         case RelayPipeEventType::CloseRequested:
             return to_closing(event.reason, true);
 
         case RelayPipeEventType::Shutdown:
-            return to_closing(RelayPipeErrorCode::ServerShutdown, true);
+            return to_closing(RelayErrorCode::ServerShutdown, true);
 
         default:
             return {state, {}};

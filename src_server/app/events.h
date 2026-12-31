@@ -3,9 +3,10 @@
 
 #include <array>
 #include <cstdint>
+#include <vector>
 
-#include "domain/fsm/connection_fsm.h"
 #include "domain/value/peer_id.h"
+#include "domain/value/relay_error_code.h"
 
 namespace app
 {
@@ -27,7 +28,7 @@ struct RegisterVerifyRequest
 struct ConnectionFailed
 {
     ConnectionId conn_id;
-    domain::ConnectionErrorCode error;
+    domain::RelayErrorCode error;
 };
 
 // --- from PeerRegistry ---
@@ -41,7 +42,7 @@ struct RegisterValid
 struct RegisterInvalid
 {
     ConnectionId conn_id;
-    domain::ConnectionErrorCode error;
+    domain::RelayErrorCode error;
 };
 
 struct PeerRegistered
@@ -61,6 +62,50 @@ struct PeerDead
 {
     domain::PeerId peer_id;
     ConnectionId conn_id;
+};
+
+struct FatalError
+{
+    ConnectionId conn_id;
+    domain::RelayErrorCode error;
+};
+
+struct PongReceived
+{
+    ConnectionId conn_id;
+};
+
+struct RendezvousRequestReceived
+{
+    ConnectionId conn_id;
+    domain::PeerId target_peer_id;
+    std::array<std::uint8_t, 32> session_nonce;
+};
+
+struct RendezvousAcceptReceived
+{
+    ConnectionId conn_id;
+    std::array<std::uint8_t, 32> session_nonce;
+};
+
+// struct RendezvousRejectReceived
+// {
+//     ConnectionId conn_id;
+//     std::array<std::uint8_t, 32> session_nonce;
+//     domain::RendezvousErrorCode reason;
+// };
+
+struct RendezvousCancelReceived
+{
+    ConnectionId conn_id;
+    std::array<std::uint8_t, 32> session_nonce;
+};
+
+struct RelayDataReceived
+{
+    ConnectionId conn_id;
+    std::uint32_t pipe_id;
+    std::vector<std::uint8_t> payload;
 };
 
 } // namespace app

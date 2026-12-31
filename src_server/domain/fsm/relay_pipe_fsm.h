@@ -1,7 +1,7 @@
 #ifndef DOMAIN_RELAY_PIPE_FSM_H
 #define DOMAIN_RELAY_PIPE_FSM_H
 
-#include <cstdint>
+#include "domain/value/relay_error_code.h"
 #include <utility>
 #include <vector>
 
@@ -14,24 +14,6 @@ enum class RelayPipeState
     Open,
     Closing,
     Closed,
-};
-
-/// @brief Error code carried by PIPE_CLOSE{reason} and by CloseRequested{reason}.
-/// Mirrors protocol::ErrorCode; duplicated so domain does not depend on protocol.
-enum class RelayPipeErrorCode : uint16_t
-{
-    None = 0,
-    PeerOffline = 1,
-    PeerBusy = 2,
-    RateLimited = 3,
-    AlreadyRegistered = 4,
-    ProtocolViolation = 5,
-    Overload = 6,
-    Internal = 7,
-    UserRejected = 8,
-    UserCancelled = 9,
-    PeerDisconnected = 10,
-    ServerShutdown = 11,
 };
 
 enum class RelayPipeEventType
@@ -59,7 +41,7 @@ struct RelayPipeEvent
     // domain does not depend on app-level identifiers.
 
     // Meaningful only for CloseRequested.
-    RelayPipeErrorCode reason = RelayPipeErrorCode::None;
+    RelayErrorCode reason = RelayErrorCode::None;
 };
 
 enum class RelayPipeEffectType
@@ -76,7 +58,7 @@ struct RelayPipeEffect
     RelayPipeEffectType type;
 
     // Meaningful only when type is SendPipeCloseToBoth or SendPipeCloseToOtherEndpoint.
-    RelayPipeErrorCode error = RelayPipeErrorCode::None;
+    RelayErrorCode error = RelayErrorCode::None;
 };
 
 /// @brief Relay pipe lifecycle FSM.
