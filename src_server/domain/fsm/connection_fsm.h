@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "domain/value/relay_error_code.h"
+#include "domain/value/relay_message_type.h"
 
 namespace domain
 {
@@ -17,25 +18,6 @@ enum class ConnectionState
     Registered,
     Closing,
     Closed,
-};
-
-/// @brief Relay-level message type, as carried in the frame header.
-enum class ConnectionFrameType : uint8_t
-{
-    Unknown,
-    Register,
-    RegisterOk,
-    Error,
-    RelayPing,
-    RelayPong,
-    RendezvousRequest,
-    RendezvousMatch,
-    RendezvousAccept,
-    RendezvousReject,
-    RendezvousCancel,
-    PipeOpen,
-    PipeClose,
-    PipeData,
 };
 
 enum class ConnectionEventType
@@ -56,7 +38,7 @@ struct ConnectionEvent
     ConnectionEventType type;
 
     // Meaningful only for FrameReceived.
-    ConnectionFrameType frame_type = ConnectionFrameType::Unknown;
+    RelayMessageType frame_type = RelayMessageType::Register;
 
     // Meaningful only for RegisterInvalid and FatalError.
     RelayErrorCode error = RelayErrorCode::None;

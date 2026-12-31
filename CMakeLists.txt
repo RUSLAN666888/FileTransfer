@@ -156,8 +156,10 @@ add_library(ft_server STATIC
     src_server/domain/fsm/relay_pipe_fsm.cpp
 
     src_server/protocol/relay_frame_codec.cpp
+    src_server/protocol/relay_payloads.cpp
 
     src_server/app/peer_registry.cpp
+    src_server/app/connection_manager.cpp
 )
 
 target_include_directories(ft_server

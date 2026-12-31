@@ -7,6 +7,7 @@
 
 #include "domain/value/peer_id.h"
 #include "domain/value/relay_error_code.h"
+#include "domain/value/relay_message_type.h"
 
 namespace app
 {
@@ -88,12 +89,19 @@ struct RendezvousAcceptReceived
     std::array<std::uint8_t, 32> session_nonce;
 };
 
-// struct RendezvousRejectReceived
-// {
-//     ConnectionId conn_id;
-//     std::array<std::uint8_t, 32> session_nonce;
-//     domain::RendezvousErrorCode reason;
-// };
+struct RendezvousRejectReceived
+{
+    ConnectionId conn_id;
+    SessionNonce session_nonce;
+    domain::RelayErrorCode reason;
+};
+
+struct SendFrame
+{
+    ConnectionId conn_id;
+    domain::RelayMessageType type;
+    std::vector<std::uint8_t> payload;
+};
 
 struct RendezvousCancelReceived
 {
@@ -106,6 +114,10 @@ struct RelayDataReceived
     ConnectionId conn_id;
     std::uint32_t pipe_id;
     std::vector<std::uint8_t> payload;
+};
+
+struct Shutdown
+{
 };
 
 } // namespace app

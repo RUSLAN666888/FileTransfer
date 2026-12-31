@@ -37,7 +37,7 @@ ConnectionEvent ev(ConnectionEventType t)
     return e;
 }
 
-ConnectionEvent frame_ev(ConnectionFrameType ft)
+ConnectionEvent frame_ev(RelayMessageType ft)
 {
     ConnectionEvent e{};
     e.type = ConnectionEventType::FrameReceived;
@@ -76,7 +76,7 @@ TEST(ConnectionFsm, HandshakeFailClosesWithoutError)
 TEST(ConnectionFsm, HandshakeIgnoreUnexpectedEvents)
 {
     // FrameReceived before TLS is ready — ignored, state unchanged, no effects.
-    auto r = handle(ConnectionState::TlsHandshaking, frame_ev(ConnectionFrameType::Register));
+    auto r = handle(ConnectionState::TlsHandshaking, frame_ev(RelayMessageType::Register));
     EXPECT_EQ(r.first, ConnectionState::TlsHandshaking);
     EXPECT_TRUE(r.second.empty());
 }
@@ -96,7 +96,7 @@ TEST(ConnectionFsm, DisconnectInTlsHandshakingClosesWithoutError)
 
 TEST(ConnectionFsm, RegisterFrameRequestsVerification)
 {
-    auto r = handle(ConnectionState::TlsReady, frame_ev(ConnectionFrameType::Register));
+    auto r = handle(ConnectionState::TlsReady, frame_ev(RelayMessageType::Register));
     EXPECT_EQ(r.first, ConnectionState::TlsReady);
     EXPECT_EQ(effect_count(r), 1u);
     EXPECT_TRUE(has_effect(r, ConnectionEffectType::PublishRegisterVerify));
@@ -104,7 +104,7 @@ TEST(ConnectionFsm, RegisterFrameRequestsVerification)
 
 TEST(ConnectionFsm, NonRegisterFrameInTlsReadyIsProtocolViolation)
 {
-    for (auto ft : {ConnectionFrameType::RelayPong, ConnectionFrameType::RendezvousRequest, ConnectionFrameType::PipeData, ConnectionFrameType::Unknown})
+    for (auto ft : {RelayMessageType::RelayPong, RelayMessageType::RendezvousRequest, RelayMessageType::PipeData, RelayMessageType::Register})
     {
         auto r = handle(ConnectionState::TlsReady, frame_ev(ft));
         EXPECT_EQ(r.first, ConnectionState::Closing) << "frame_type=" << (int)ft;
@@ -183,7 +183,7 @@ TEST(ConnectionFsm, ShutdownInTlsReadySendsShutdownButDoesNotPublishFailure)
 
 TEST(ConnectionFsm, RegisterFrameInRegisteredIsAlreadyRegistered)
 {
-    auto r = handle(ConnectionState::Registered, frame_ev(ConnectionFrameType::Register));
+    auto r = handle(ConnectionState::Registered, frame_ev(RelayMessageType::Register));
     EXPECT_EQ(r.first, ConnectionState::Closing);
     auto* err = find_effect(r, ConnectionEffectType::SendError);
     ASSERT_NE(err, nullptr);
@@ -195,8 +195,8 @@ TEST(ConnectionFsm, RegisterFrameInRegisteredIsAlreadyRegistered)
 TEST(ConnectionFsm, OtherFramesInRegisteredAreNoOpForFsm)
 {
     // ConnectionManager dispatches these; FSM only tracks lifecycle.
-    for (auto ft : {ConnectionFrameType::RelayPong, ConnectionFrameType::RendezvousRequest, ConnectionFrameType::RendezvousAccept, ConnectionFrameType::RendezvousReject,
-                    ConnectionFrameType::RendezvousCancel, ConnectionFrameType::PipeData})
+    for (auto ft : {RelayMessageType::RelayPong, RelayMessageType::RendezvousRequest, RelayMessageType::RendezvousAccept, RelayMessageType::RendezvousReject,
+                    RelayMessageType::RendezvousCancel, RelayMessageType::PipeData})
     {
         auto r = handle(ConnectionState::Registered, frame_ev(ft));
         EXPECT_EQ(r.first, ConnectionState::Registered) << "frame_type=" << (int)ft;
