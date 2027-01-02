@@ -32,6 +32,30 @@ struct ConnectionFailed
     domain::RelayErrorCode error;
 };
 
+struct SendFrame
+{
+    ConnectionId conn_id;
+    domain::RelayMessageType type;
+    std::vector<std::uint8_t> payload;
+};
+
+struct RendezvousCancelReceived
+{
+    ConnectionId conn_id;
+    std::array<std::uint8_t, 32> session_nonce;
+};
+
+struct RelayDataReceived
+{
+    ConnectionId conn_id;
+    std::uint32_t pipe_id;
+    std::vector<std::uint8_t> payload;
+};
+
+struct Shutdown
+{
+};
+
 // --- from PeerRegistry ---
 
 struct RegisterValid
@@ -94,30 +118,6 @@ struct RendezvousRejectReceived
     ConnectionId conn_id;
     SessionNonce session_nonce;
     domain::RelayErrorCode reason;
-};
-
-struct SendFrame
-{
-    ConnectionId conn_id;
-    domain::RelayMessageType type;
-    std::vector<std::uint8_t> payload;
-};
-
-struct RendezvousCancelReceived
-{
-    ConnectionId conn_id;
-    std::array<std::uint8_t, 32> session_nonce;
-};
-
-struct RelayDataReceived
-{
-    ConnectionId conn_id;
-    std::uint32_t pipe_id;
-    std::vector<std::uint8_t> payload;
-};
-
-struct Shutdown
-{
 };
 
 } // namespace app

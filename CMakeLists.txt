@@ -51,8 +51,14 @@ target_include_directories(ft_common
 )
 
 if(WIN32)
+    target_include_directories(ft_common
+            PUBLIC
+                "${unofficial-sodium_DIR}/../../include"
+        )
+
     target_link_libraries(ft_common
         PUBLIC
+            ${FT_SODIUM_TARGET}
             ${FT_ASIO_TARGET}
             OpenSSL::SSL
             OpenSSL::Crypto
@@ -72,6 +78,7 @@ else()
     target_link_libraries(ft_common
         PUBLIC
             Threads::Threads
+            ${SODIUM_LIBRARIES}
             OpenSSL::SSL
             OpenSSL::Crypto
     )
@@ -123,27 +130,6 @@ target_link_libraries(ft_core
         SQLite::SQLite3
 )
 
-if(WIN32)
-    target_link_libraries(ft_core
-        PUBLIC
-            ${FT_SODIUM_TARGET}
-    )
-
-    target_include_directories(ft_core
-        PUBLIC
-            "${unofficial-sodium_DIR}/../../include"
-    )
-else()
-    target_link_libraries(ft_core
-        PUBLIC
-            ${SODIUM_LIBRARIES}
-    )
-
-    target_include_directories(ft_core
-        PUBLIC
-            ${SODIUM_INCLUDE_DIRS}
-    )
-endif()
 
 # ============================================================
 # Server
@@ -293,6 +279,8 @@ add_executable(test_server
     tests_server/protocol/test_relay_frame_codec.cpp
 
     tests_server/app/test_peer_registry.cpp
+
+    tests_server/integration/registration_flow_test.cpp
 )
 
 target_link_libraries(test_server

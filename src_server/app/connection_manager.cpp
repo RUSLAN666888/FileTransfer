@@ -332,10 +332,6 @@ void ConnectionManager::execute_effects(ConnectionId conn_id, const std::vector<
             bus_.publish(ConnectionFailed{conn_id, eff.error});
             break;
 
-        case domain::ConnectionEffectType::PublishRegisterVerify:
-            // Handled in dispatch() before the Registered check.
-            break;
-
         case domain::ConnectionEffectType::PublishPeerRegistered:
             // PeerRegistry publishes PeerRegistered on RegisterValid.
             break;

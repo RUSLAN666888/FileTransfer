@@ -48,12 +48,9 @@ std::pair<ConnectionState, std::vector<ConnectionEffect>> handle(ConnectionState
         switch (event.type)
         {
         case ConnectionEventType::FrameReceived:
-            if (event.frame_type == ConnectionFrameType::Register)
+            if (event.frame_type == RelayMessageType::Register)
             {
-                return {ConnectionState::TlsReady,
-                        {
-                            {ConnectionEffectType::PublishRegisterVerify, RelayErrorCode::None},
-                        }};
+                return {ConnectionState::TlsReady, {}};
             }
             return to_closing(RelayErrorCode::ProtocolViolation, true);
         case ConnectionEventType::RegisterValid:
@@ -78,7 +75,7 @@ std::pair<ConnectionState, std::vector<ConnectionEffect>> handle(ConnectionState
         switch (event.type)
         {
         case ConnectionEventType::FrameReceived:
-            if (event.frame_type == ConnectionFrameType::Register)
+            if (event.frame_type == RelayMessageType::Register)
             {
                 return to_closing(RelayErrorCode::AlreadyRegistered, true);
             }

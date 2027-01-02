@@ -48,7 +48,6 @@ enum class ConnectionEffectType
 {
     SendRegisterOk,
     SendError,
-    PublishRegisterVerify,
     PublishPeerRegistered,
     CloseTransport,
     PublishConnectionFailed,

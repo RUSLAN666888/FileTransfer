@@ -78,6 +78,7 @@ std::optional<RendezvousAcceptPayload> decode_rendezvous_accept(const std::vecto
 std::optional<RendezvousRejectPayload> decode_rendezvous_reject(const std::vector<std::uint8_t>& p);
 std::optional<RendezvousCancelPayload> decode_rendezvous_cancel(const std::vector<std::uint8_t>& p);
 std::optional<PipeDataPayload> decode_pipe_data(const std::vector<std::uint8_t>& p);
+std::optional<ErrorPayload> decode_error(const std::vector<std::uint8_t>& p);
 
 // encoders for server -> client
 std::vector<std::uint8_t> encode_register_ok();

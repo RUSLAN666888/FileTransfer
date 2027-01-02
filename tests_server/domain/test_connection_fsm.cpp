@@ -94,17 +94,9 @@ TEST(ConnectionFsm, DisconnectInTlsHandshakingClosesWithoutError)
 
 // --- TlsReady --------------------------------------------------------------
 
-TEST(ConnectionFsm, RegisterFrameRequestsVerification)
-{
-    auto r = handle(ConnectionState::TlsReady, frame_ev(RelayMessageType::Register));
-    EXPECT_EQ(r.first, ConnectionState::TlsReady);
-    EXPECT_EQ(effect_count(r), 1u);
-    EXPECT_TRUE(has_effect(r, ConnectionEffectType::PublishRegisterVerify));
-}
-
 TEST(ConnectionFsm, NonRegisterFrameInTlsReadyIsProtocolViolation)
 {
-    for (auto ft : {RelayMessageType::RelayPong, RelayMessageType::RendezvousRequest, RelayMessageType::PipeData, RelayMessageType::Register})
+    for (auto ft : {RelayMessageType::RelayPong, RelayMessageType::RendezvousRequest, RelayMessageType::PipeData})
     {
         auto r = handle(ConnectionState::TlsReady, frame_ev(ft));
         EXPECT_EQ(r.first, ConnectionState::Closing) << "frame_type=" << (int)ft;
@@ -114,6 +106,13 @@ TEST(ConnectionFsm, NonRegisterFrameInTlsReadyIsProtocolViolation)
         EXPECT_TRUE(has_effect(r, ConnectionEffectType::CloseTransport));
         EXPECT_TRUE(has_effect(r, ConnectionEffectType::PublishConnectionFailed));
     }
+}
+
+TEST(ConnectionFsm, RegisterFrameInTlsReadyIsNoOp)
+{
+    auto r = handle(ConnectionState::TlsReady, frame_ev(RelayMessageType::Register));
+    EXPECT_EQ(r.first, ConnectionState::TlsReady);
+    EXPECT_TRUE(r.second.empty());
 }
 
 TEST(ConnectionFsm, RegisterValidMovesToRegisteredAndSendsOk)
